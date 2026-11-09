@@ -1,0 +1,9 @@
+# latex intermediates
+*.aux
+*.bbl
+*.blg
+*.log
+*.pdf
+
+# keep the vector image(s) for the report
+!report/dft-performance.pdf
