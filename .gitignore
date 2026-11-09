@@ -3,6 +3,9 @@
 *.bbl
 *.blg
 *.log
+*.fls
+*.fdb_latexmk
+*.synctex.gz
 *.pdf
 
 # keep the vector image(s) for the report

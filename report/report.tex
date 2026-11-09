@@ -5,6 +5,7 @@
 
 \documentclass[letterpaper]{article}
 \usepackage{spconf,amsmath,amssymb,graphicx}
+\usepackage{soul}
 
 % Example definitions.
 % --------------------
@@ -17,12 +18,15 @@
 
 % Title.
 % ------
-\title{A Descriptive Title, not too general, not too long}
+\title{Benchmarking Tensor Distribution and Redistribution}
 %
 % Single address.
 % ---------------
-\name{Markus P\"uschel\thanks{The author thanks Jelena Kovacevic. This paper
-is a modified version of the template she used in her class.}} 
+\name{%
+  \begin{tabular}{c}
+    Vatsal Dixit, Saksham Kamath, Prathamesh Tagore,\\
+    Maximilian Maurer, Leo Amstutz, and Djordje Petrovi\'c
+  \end{tabular}}
 \address{Department of Computer Science\\ ETH Z\"urich\\Z\"urich, Switzerland}
 
 % For example:
@@ -51,9 +55,6 @@ is a modified version of the template she used in her class.}}
 \maketitle
 %
 
-The hard page limit is 6 pages in this style. Do not reduce font size
-or use other tricks to squeeze. This pdf is formatted in the American letter format, so the spacing may look a bit strange when printed out.
-
 \begin{abstract}
 Describe in concise words what you do, why you do it (not necessarily
 in this order), and the main result.  The abstract has to be
@@ -62,6 +63,8 @@ should write the abstract last.
 \end{abstract}
 
 \section{Introduction}\label{sec:intro}
+
+\hl{Remember:} 8 pages hard limit!
 
 Do not start the introduction with the abstract or a slightly modified
 version. It follows a possible structure of the introduction. 
