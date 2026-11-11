@@ -48,7 +48,14 @@ static box_t box_intersect(box_t a, box_t b)
     return r;
 }
 
-/* Copy the part `sub` of a box-stored array into/out of a contiguous buffer.
+/* Memory layout: a rank stores its box `own` as a flat array, x fastest, then y, then z.
+ *   nx = own.x1 - own.x0,  ny = own.y1 - own.y0   (box width and height)
+ *   global (x,y,z) -> local (x-own.x0, y-own.y0, z-own.z0)
+ *                  -> slot  lx + nx * (ly + ny * lz)
+ * `sub` is a sub-box of `own` in global coordinates. For each (z,y), the x-run of
+ * sub is contiguous in memory, so it is copied with a single memcpy.
+ *
+ * Copy the part `sub` of a box-stored array into/out of a contiguous buffer.
  * Each x-run is one memcpy, so short x-runs (x cut) mean many small copies. */
 static elem_t *pack_box(const elem_t *local, box_t own, box_t sub, elem_t *buf)
 {
