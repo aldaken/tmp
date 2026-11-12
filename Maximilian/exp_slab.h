@@ -22,6 +22,8 @@
  */
 int  slabzy_plan_create(const Slab *g, MPI_Comm comm, ExchangePlan *plan);
 
+size_t slabzx_src_elems(const Slab *g);
+size_t slabzx_dst_elems(const Slab *g);
 
 int  slabzx_plan_create(const Slab *g, MPI_Comm comm, ExchangePlan *plan);
 
