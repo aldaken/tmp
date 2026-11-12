@@ -19,7 +19,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-
 /**
  * For each partner q the following holds (nz_loc/z0 = own source,
  * ny_loc = own destination y-planes, y0_q/ny_q = y-range of q in the
@@ -88,28 +87,6 @@ int slabzy_plan_create(const Slab *g, MPI_Comm comm, ExchangePlan *pl)
         pl->rdispls[q]    = (int)(z0_q * g->ny_loc * g->Nx * (long)sizeof(double));
     }
     return 0;
-}
-
-void plan_destroy(ExchangePlan *pl)
-{
-    if (pl->owns_sendtype)
-        for (int q = 0; q < pl->P; q++)
-            if (pl->owns_sendtype[q]) MPI_Type_free(&pl->sendtypes[q]);
-    free(pl->sendcounts);
-    free(pl->sdispls);
-    free(pl->sendtypes);
-    free(pl->recvcounts);
-    free(pl->rdispls);
-    free(pl->recvtypes);
-    free(pl->owns_sendtype);
-    memset(pl, 0, sizeof *pl);
-}
-
-/** The actual exchange: a single collective call, no manual packing. */
-void slab_exchange(const ExchangePlan *pl, const double *src, double *dst)
-{
-    MPI_Alltoallw(src, pl->sendcounts, pl->sdispls, pl->sendtypes,
-                  dst, pl->recvcounts, pl->rdispls, pl->recvtypes, pl->comm);
 }
 
 /** main(): only setup and exchange **/
