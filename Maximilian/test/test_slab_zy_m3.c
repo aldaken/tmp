@@ -28,7 +28,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "exp_slab_zy_m3.h"
+#include "exp_slab.h"
 #include "test_helpers.h"
 
 static volatile double g_sink; /* verhindert, dass der Compiler den Flush wegoptimiert */
@@ -64,7 +64,7 @@ int main(int argc, char **argv)
                    cfg.expect_nodes, nodes);
 
     /* ---- Geometrie, Plan, Puffer (alles aus dem Kern) -------------------- */
-    SlabZY g;
+    Slab g;
     slabzy_init(&g, cfg.nx, cfg.ny, cfg.nz, P, rank);
 
     if (rank == 0) { /* Kopfzeile; run_tests.sh prueft daran, dass P Raenge laufen */
@@ -76,7 +76,7 @@ int main(int argc, char **argv)
 
     MPI_Barrier(MPI_COMM_WORLD);
     const double ts0 = MPI_Wtime();
-    SlabZYPlan plan;
+    ExchangePlan plan;
     if (slabzy_plan_create(&g, MPI_COMM_WORLD, &plan) != 0)
         test_fatal("Lokaler Puffer > 2 GiB (int-Offsets in MPI_Alltoallw). "
                    "Mehr Prozesse verwenden oder Tensor verkleinern.");
@@ -84,8 +84,8 @@ int main(int argc, char **argv)
     double t_setup = 0.0;
     MPI_Reduce(&t_setup_local, &t_setup, 1, MPI_DOUBLE, MPI_MAX, 0, MPI_COMM_WORLD);
 
-    double *src = slabzy_alloc(slabzy_src_elems(&g) * sizeof(double));
-    double *dst = slabzy_alloc(slabzy_dst_elems(&g) * sizeof(double));
+    double *src = slab_alloc(slabzy_src_elems(&g) * sizeof(double));
+    double *dst = slab_alloc(slabzy_dst_elems(&g) * sizeof(double));
     slabzy_fill_src(&g, src);
     slabzy_poison_dst(&g, dst);
 
@@ -93,7 +93,7 @@ int main(int argc, char **argv)
 
     /* ---- 1. CHECK -------------------------------------------------------- */
     if (cfg.do_check) {
-        slabzy_exchange(&plan, src, dst);
+        slab_exchange(&plan, src, dst);
         long err_local = slabzy_verify_dst(&g, dst), err_total = 0;
         MPI_Allreduce(&err_local, &err_total, 1, MPI_LONG, MPI_SUM, MPI_COMM_WORLD);
         check_failed = (err_total != 0);
@@ -110,11 +110,11 @@ int main(int argc, char **argv)
         size_t flush_elems = 0;
         if (cfg.flush_mb > 0) {
             flush_elems = (size_t)cfg.flush_mb * 1024 * 1024 / sizeof(double);
-            flush_buf = slabzy_alloc(flush_elems * sizeof(double));
+            flush_buf = slab_alloc(flush_elems * sizeof(double));
             memset(flush_buf, 0, flush_elems * sizeof(double));
         }
 
-        for (int i = 0; i < cfg.warmup; i++) slabzy_exchange(&plan, src, dst);
+        for (int i = 0; i < cfg.warmup; i++) slab_exchange(&plan, src, dst);
 
         double *t_loc = malloc((size_t)cfg.reps * sizeof(double));
         if (!t_loc) test_fatal("malloc fehlgeschlagen");
@@ -122,7 +122,7 @@ int main(int argc, char **argv)
             if (flush_buf) flush_cache(flush_buf, flush_elems); /* ausserhalb der Zeitmessung */
             MPI_Barrier(MPI_COMM_WORLD);
             const double t0 = MPI_Wtime();
-            slabzy_exchange(&plan, src, dst);
+            slab_exchange(&plan, src, dst);
             t_loc[i] = MPI_Wtime() - t0;
         }
 
@@ -150,7 +150,7 @@ int main(int argc, char **argv)
         free(t_max); free(t_min); free(t_imb); free(t_loc); free(flush_buf);
     }
 
-    slabzy_plan_destroy(&plan);
+    plan_destroy(&plan);
     free(src);
     free(dst);
     MPI_Finalize();
