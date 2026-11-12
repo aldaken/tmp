@@ -30,6 +30,10 @@ BENCHMARK_BINARIES = {
     "S02": {"bin": "./s02_slab_z_to_y", "method": "M1 Alltoall(v) + manual pack", "placement": "Several nodes"},
     "S03": {"bin": "./s03_slab_z_to_y", "method": "M2 Isend/Irecv + manual pack", "placement": "1 node"},
     "S04": {"bin": "./s04_slab_z_to_y", "method": "M2 Isend/Irecv + manual pack", "placement": "Several nodes"},
+    "G01": {"bin": "./g01_slab_z_to_y", "method": "M1 Alltoall + GPU pack/unpack", "placement": "1 node (GPU)"},
+    "G02": {"bin": "./g02_slab_z_to_y", "method": "M1 Alltoall + GPU pack/unpack", "placement": "Several nodes (GPU)"},
+    "G03": {"bin": "./g03_slab_z_to_y", "method": "M2 Isend/Irecv + GPU pack/unpack", "placement": "1 node (GPU)"},
+    "G04": {"bin": "./g04_slab_z_to_y", "method": "M2 Isend/Irecv + GPU pack/unpack", "placement": "Several nodes (GPU)"},
 }
 
 CASE_COLORS = {
@@ -37,6 +41,10 @@ CASE_COLORS = {
     "S02": "#ff7f0e",  # Orange
     "S03": "#2ca02c",  # Green
     "S04": "#d62728",  # Red
+    "G01": "#9467bd",  # Purple
+    "G02": "#8c564b",  # Brown
+    "G03": "#e377c2",  # Pink
+    "G04": "#7f7f7f",  # Gray
 }
 
 CASE_MARKERS = {
@@ -44,6 +52,10 @@ CASE_MARKERS = {
     "S02": "s",
     "S03": "^",
     "S04": "D",
+    "G01": "v",
+    "G02": "P",
+    "G03": "X",
+    "G04": "*",
 }
 
 
@@ -413,7 +425,8 @@ def generate_plots(csv_path, plot_dir="plots"):
 
 def main():
     parser = argparse.ArgumentParser(description="DPHPC Tensor Redistribution Benchmark Runner & Plotter")
-    parser.add_argument("--cases", nargs="+", default=["S01", "S03"], choices=["S01", "S02", "S03", "S04"],
+    parser.add_argument("--cases", nargs="+", default=["S01", "S03"],
+                        choices=["S01", "S02", "S03", "S04", "G01", "G02", "G03", "G04"],
                         help="Benchmark cases to run (default: S01 S03)")
     parser.add_argument("--n-list", nargs="+", type=int, default=[128, 256],
                         help="List of N grid dimensions (default: 128 256)")
