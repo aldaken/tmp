@@ -26,7 +26,12 @@
 #ifndef TRB_COMMON_H
 #define TRB_COMMON_H
 
+/** Alignment of all data buffers: one cache line (64 bytes). */
+#define SLAB_ALIGN 64
+
 #include <stddef.h>
+#include <stdio.h>
+#include <stdlib.h>
 
 /**
  * Block decomposition of N indices over P processes. Rank p receives
@@ -47,10 +52,10 @@ typedef struct {
     long Nx, Ny, Nz;
     long nz_loc, z0;  /* source: own z-plain [z0, z0 + nz_loc) */
     long ny_loc, y0;  /* target: own y-plain [y0, y0 + ny_loc) */
-} SlabZY;
+} Slab;
 
 /** Compute the distribution for `rank` of `P`. */
-static inline void slabzy_init(SlabZY *g, long Nx, long Ny, long Nz, int P, int rank)
+static inline void slabzy_init(Slab *g, long Nx, long Ny, long Nz, int P, int rank)
 {
     g->P = P;
     g->rank = rank;
@@ -61,14 +66,43 @@ static inline void slabzy_init(SlabZY *g, long Nx, long Ny, long Nz, int P, int 
     block_range(Ny, P, rank, &g->y0, &g->ny_loc); /* Ziel:   y wird zerlegt */
 }
 
-static inline size_t slabzy_src_elems(const SlabZY *g)
+static inline size_t slabzy_src_elems(const Slab *g)
 {
     return (size_t)g->nz_loc * (size_t)g->Ny * (size_t)g->Nx;
 }
 
-static inline size_t slabzy_dst_elems(const SlabZY *g)
+static inline size_t slabzy_dst_elems(const Slab *g)
 {
     return (size_t)g->Nz * (size_t)g->ny_loc * (size_t)g->Nx;
 }
+
+typedef struct {
+    MPI_Comm comm;
+    int P;
+    int *sendcounts;           /* pro Partner: Anzahl Elemente vom Typ sendtypes[q] */
+    int *sdispls;              /* pro Partner: Offset im Sendepuffer in BYTE        */
+    MPI_Datatype *sendtypes;   /* pro Partner: strided Muster (MPI_Type_vector)     */
+    int *recvcounts;
+    int *rdispls;              /* in BYTE */
+    MPI_Datatype *recvtypes;
+    int *owns_sendtype;        /* 1 = selbst erzeugt, muss freigegeben werden       */
+} ExchangePlan;
+
+/** Frees datatypes and arrays (also allowed for an empty plan). */
+void plan_destroy(ExchangePlan *plan);
+
+/** The exchange z-slab (src) -> y-slab (dst): a single MPI_Alltoallw. */
+void slab_exchange(const ExchangePlan *plan, const double *src, double *dst);
+
+/**
+ * 64-byte alignment: buffers start at a cache-line boundary. This means no
+ * accesses straddle a cache line at the start of a buffer, and the copy
+ * loops inside MPI (datatype engine, shared-memory transport) can work
+ * at full vector width. For empty ranks (0 bytes) a valid pointer is
+ * still returned.
+ */
+void *slab_alloc(size_t bytes);
+
+void *xmalloc(size_t n);
 
 #endif /* TRB_COMMON_H */

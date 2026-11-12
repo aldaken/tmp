@@ -27,7 +27,7 @@
 MPICC    ?= mpicc
 MPIRUN   ?= mpirun
 CFLAGS   ?= -O2 -g -std=c11 -Wall -Wextra
-CPPFLAGS += -I.
+CPPFLAGS += -I. -D_POSIX_C_SOURCE=200809L
 LDLIBS   ?= -lm
 
 # ---- What to run ------------------------------------------------------------
@@ -79,7 +79,8 @@ ifeq ($(strip $(NPHYS)),0)
 NPHYS := $(NLOG)
 endif
 
-EXP_BIN  := bin/exp_slab_zy_m3
+EXP1_BIN := bin/exp_slab_zy_m3
+EXP2_BIN := bin/exp_slab_zx_m3
 TEST_BIN := bin/test_slab_zy_m3
 
 # One shell per recipe, so loops and the launch() function work.
@@ -164,19 +165,19 @@ export SHAPES PROCS REPS WARMUP FLUSH_MB TEST_P TEST_SHAPES TEST_BIN
 # =============================================================================
 #  Build
 # =============================================================================
-all: $(EXP_BIN) $(TEST_BIN)
+all: $(EXP1_BIN) $(TEST_BIN)
 
 # E01/E02 program: the core with its own main()
-$(EXP_BIN): exp_slab_zy_m3.c exp_slab_zy_m3.h common.h
+$(EXP1_BIN): exp_slab_zy_m3.c common.c exp_slab.h common.h
 	mkdir -p bin
-	$(MPICC) $(CPPFLAGS) $(CFLAGS) $< -o $@ $(LDFLAGS) $(LDLIBS)
+	$(MPICC) $(CPPFLAGS) $(CFLAGS) exp_slab_zy_m3.c common.c -o $@ $(LDFLAGS) $(LDLIBS)
 
 # Test program: the same core without main() (-DEXP_AS_LIBRARY) + test helpers
 $(TEST_BIN): test/test_slab_zy_m3.c test/test_helpers.c test/test_helpers.h \
-             exp_slab_zy_m3.c exp_slab_zy_m3.h common.h
+             exp_slab_zy_m3.c common.c exp_slab.h common.h
 	mkdir -p bin
 	$(MPICC) $(CPPFLAGS) -DEXP_AS_LIBRARY $(CFLAGS) \
-	    test/test_slab_zy_m3.c test/test_helpers.c exp_slab_zy_m3.c \
+	    test/test_slab_zy_m3.c test/test_helpers.c exp_slab_zy_m3.c common.c \
 	    -o $@ $(LDFLAGS) $(LDLIBS)
 
 # =============================================================================

@@ -106,7 +106,7 @@ static inline double ref_value(long x, long y, long z, long Nx, long Ny)
     return (double)((z * Ny + y) * Nx + x) + 1.0;
 }
 
-void slabzy_fill_src(const SlabZY *g, double *src)
+void slabzy_fill_src(const Slab *g, double *src)
 {
     for (long zl = 0; zl < g->nz_loc; zl++) {
         const long z = g->z0 + zl;
@@ -117,13 +117,13 @@ void slabzy_fill_src(const SlabZY *g, double *src)
     }
 }
 
-void slabzy_poison_dst(const SlabZY *g, double *dst)
+void slabzy_poison_dst(const Slab *g, double *dst)
 {
     const size_t n = slabzy_dst_elems(g);
     for (size_t i = 0; i < n; i++) dst[i] = -1.0;
 }
 
-long slabzy_verify_dst(const SlabZY *g, const double *dst)
+long slabzy_verify_dst(const Slab *g, const double *dst)
 {
     long errors = 0;
     for (long z = 0; z < g->Nz; z++) {
@@ -137,7 +137,7 @@ long slabzy_verify_dst(const SlabZY *g, const double *dst)
     return errors;
 }
 
-double slabzy_bytes_sent_offrank(const SlabZY *g)
+double slabzy_bytes_sent_offrank(const Slab *g)
 {
     /* An Rang q (q != rank) gehen nz_loc * ny_q * Nx Elemente; die Summe der
      * ny_q ueber alle q != rank ist Ny - ny_loc. */

@@ -27,13 +27,13 @@ int  tcfg_parse(TestConfig *c, int argc, char **argv, int rank);
 /* ------------------------------ correctness ------------------------------ */
 
 /** Quelle mit eindeutigem Wert pro globalem Index fuellen (Index + 1). */
-void   slabzy_fill_src(const SlabZY *g, double *src);
+void   slabzy_fill_src(const Slab *g, double *src);
 /** Ziel mit -1.0 ("Gift") fuellen, damit nicht angekommene Daten auffallen. */
-void   slabzy_poison_dst(const SlabZY *g, double *dst);
+void   slabzy_poison_dst(const Slab *g, double *dst);
 /** Zaehlt lokal falsche Zielelemente (0 = korrekt). */
-long   slabzy_verify_dst(const SlabZY *g, const double *dst);
+long   slabzy_verify_dst(const Slab *g, const double *dst);
 /** Bytes, die dieser Rang an ANDERE Raenge schickt. */
-double slabzy_bytes_sent_offrank(const SlabZY *g);
+double slabzy_bytes_sent_offrank(const Slab *g);
 
 /* ------------------------------ measurement ---------------------------------- */
 

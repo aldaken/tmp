@@ -1,54 +1,24 @@
 /**
- * exp_slab_zy_m3.c - core of E01/E02
+ * exp_slab_zy_m3.c - core of S05/S06
  *
  *   Family      Slab (1D cut), grid 1 x P
  *   Transition  z-slabs -> y-slabs, all P ranks exchange with all others
  *   Method      M3 = derived MPI datatypes + MPI_Alltoallw
- *   E01 / E02 = whether it runs on one node or on several is decided
+ *   S05 / S06 = whether it runs on one node or on several is decided
  *   only by how it is started (Makefile: mpirun/srun), not by this code.
  *
  * This file contains only
  *   (1) the communication (plan + exchange) and
  *   (2) the cache-line-aligned memory allocation.
  */
-#ifndef _POSIX_C_SOURCE
-#define _POSIX_C_SOURCE 200809L /* posix_memalign */
-#endif
 
-#include "exp_slab_zy_m3.h"
+#include "exp_slab.h"
 
 #include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-/**
- * 64-byte alignment: buffers start at a cache-line boundary. This means no
- * accesses straddle a cache line at the start of a buffer, and the copy
- * loops inside MPI (datatype engine, shared-memory transport) can work
- * at full vector width. For empty ranks (0 bytes) a valid pointer is
- * still returned.
- */
-void *slabzy_alloc(size_t bytes)
-{
-    void *p = NULL;
-    if (bytes == 0) bytes = SLABZY_ALIGN;
-    if (posix_memalign(&p, SLABZY_ALIGN, bytes) != 0 || p == NULL) {
-        fprintf(stderr, "[FEHLER] Speicher fuer %zu Byte nicht verfuegbar\n", bytes);
-        MPI_Abort(MPI_COMM_WORLD, 1);
-    }
-    return p;
-}
-
-static void *xmalloc(size_t n)
-{
-    void *p = malloc(n ? n : 1);
-    if (!p) {
-        fprintf(stderr, "[FEHLER] malloc(%zu) fehlgeschlagen\n", n);
-        MPI_Abort(MPI_COMM_WORLD, 1);
-    }
-    return p;
-}
 
 /**
  * For each partner q the following holds (nz_loc/z0 = own source,
@@ -68,7 +38,7 @@ static void *xmalloc(size_t n)
  *    Count  = nz_q * ny_loc * Nx            (the block from q is contiguous)
  *    Offset = z0_q * ny_loc * Nx * sizeof(double)
  */
-int slabzy_plan_create(const SlabZY *g, MPI_Comm comm, SlabZYPlan *pl)
+int slabzy_plan_create(const Slab *g, MPI_Comm comm, ExchangePlan *pl)
 {
     memset(pl, 0, sizeof *pl);
 
@@ -120,7 +90,7 @@ int slabzy_plan_create(const SlabZY *g, MPI_Comm comm, SlabZYPlan *pl)
     return 0;
 }
 
-void slabzy_plan_destroy(SlabZYPlan *pl)
+void plan_destroy(ExchangePlan *pl)
 {
     if (pl->owns_sendtype)
         for (int q = 0; q < pl->P; q++)
@@ -136,7 +106,7 @@ void slabzy_plan_destroy(SlabZYPlan *pl)
 }
 
 /** The actual exchange: a single collective call, no manual packing. */
-void slabzy_exchange(const SlabZYPlan *pl, const double *src, double *dst)
+void slab_exchange(const ExchangePlan *pl, const double *src, double *dst)
 {
     MPI_Alltoallw(src, pl->sendcounts, pl->sdispls, pl->sendtypes,
                   dst, pl->recvcounts, pl->rdispls, pl->recvtypes, pl->comm);
@@ -169,10 +139,10 @@ int main(int argc, char **argv)
         return 2;
     }
 
-    SlabZY g;
+    Slab g;
     slabzy_init(&g, nx, ny, nz, P, rank);
 
-    SlabZYPlan plan;
+    ExchangePlan plan;
     if (slabzy_plan_create(&g, MPI_COMM_WORLD, &plan) != 0) {
         fprintf(stderr, "[FEHLER, Rank %d] lokaler Puffer > 2 GiB (int-Offsets in "
                         "MPI_Alltoallw): mehr Prozesse oder kleinerer Tensor\n", rank);
@@ -181,8 +151,8 @@ int main(int argc, char **argv)
 
     const size_t src_bytes = slabzy_src_elems(&g) * sizeof(double);
     const size_t dst_bytes = slabzy_dst_elems(&g) * sizeof(double);
-    double *src = slabzy_alloc(src_bytes);
-    double *dst = slabzy_alloc(dst_bytes);
+    double *src = slab_alloc(src_bytes);
+    double *dst = slab_alloc(dst_bytes);
     /* Seiten einmal beruehren (First Touch): Seitenfehler gehoeren nicht in den Austausch. */
     memset(src, 0, src_bytes);
     memset(dst, 0, dst_bytes);
@@ -192,12 +162,12 @@ int main(int argc, char **argv)
         printf("exp_slab_zy_m3: Slab z->y, M3 Alltoallw | P=%d | %ldx%ldx%ld | %d Austausche\n",
                P, nx, ny, nz, iters);
 
-    for (int i = 0; i < iters; i++) slabzy_exchange(&plan, src, dst);
+    for (int i = 0; i < iters; i++) slab_exchange(&plan, src, dst);
 
     MPI_Barrier(MPI_COMM_WORLD);
     if (rank == 0) printf("exp_slab_zy_m3: fertig\n");
 
-    slabzy_plan_destroy(&plan);
+    plan_destroy(&plan);
     free(src);
     free(dst);
     MPI_Finalize();
