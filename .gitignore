@@ -1,0 +1,29 @@
+# Benchmark outputs and results
+*.csv
+plots/
+**/plots/
+*.png
+
+# Compiled C / MPI binaries and objects
+*.o
+*.obj
+*.exe
+*.out
+vatsal/s01_slab_z_to_y
+vatsal/s02_slab_z_to_y
+vatsal/s03_slab_z_to_y
+vatsal/s04_slab_z_to_y
+vatsal/transpose_simple
+
+# Python cache and environments
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+ENV/
+
+# OS / Editor artifacts
+.DS_Store
+Thumbs.db
+.vscode/
