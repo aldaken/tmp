@@ -1,11 +1,15 @@
-/* redist.c - benchmark for 3D tensor redistribution (Leo's rows of the plan)
+/* redist.c - benchmark for 3D tensor redistribution (Leo's rows of the plan,
+ * plus Prathamesh's X01-X03 and B05-B06)
  *
  * Cases (see the "Experiments" sheet):
  *   slab_zx        z-slabs  -> x-slabs     rows S07-S10  (x gets cut: short strips)
- *   block_xpencil  3D blocks -> x-pencils  rows B01-B04  (sparse: only overlapping ranks talk)
+ *   block_xpencil  3D blocks -> x-pencils  rows B01-B06  (sparse: only overlapping ranks talk)
+ *   slab_xpencil   z-slabs  -> x-pencils   rows X01-X03  (sqrt(P) partners, x stays whole)
  * Methods:
  *   alltoallv      M1: manual pack + MPI_Alltoallv + manual unpack
  *   p2p            M2: manual pack + MPI_Isend/Irecv (only non-empty partners) + manual unpack
+ *   alltoallw      M3: MPI_Alltoallw with one subarray datatype per partner, no manual
+ *                      pack/unpack (pack_us and unpack_us are ~0; MPI packs inside exchange)
  *
  * Global tensor: N x N x N complex doubles, x is the contiguous axis.
  * A layout gives every rank one box [x0,x1) x [y0,y1) x [z0,z1); each rank
@@ -79,6 +83,20 @@ static const elem_t *unpack_box(elem_t *local, box_t own, box_t sub, const elem_
             buf += run;
         }
     return buf;
+}
+
+/* M3: datatype selecting the part `sub` of a box-stored array `own` (layout as above,
+ * so C order z, y, x). The offset of `sub` lives inside the type, which keeps the int
+ * byte displacements of MPI_Alltoallw at 0: no overflow when a rank holds > 2 GiB. */
+static MPI_Datatype box_type(box_t own, box_t sub)
+{
+    int sizes[3]    = { (int)(own.z1 - own.z0), (int)(own.y1 - own.y0), (int)(own.x1 - own.x0) };
+    int subsizes[3] = { (int)(sub.z1 - sub.z0), (int)(sub.y1 - sub.y0), (int)(sub.x1 - sub.x0) };
+    int starts[3]   = { (int)(sub.z0 - own.z0), (int)(sub.y0 - own.y0), (int)(sub.x0 - own.x0) };
+    MPI_Datatype t;
+    MPI_Type_create_subarray(3, sizes, subsizes, starts, MPI_ORDER_C, ELEM_MPI, &t);
+    MPI_Type_commit(&t);
+    return t;
 }
 
 /* Value stored at global (x,y,z): unique, so the check catches any misplacement. */
@@ -163,9 +181,10 @@ static void median_ci(double *v, int n, double *med, double *lo, double *hi)
 static void usage(void)
 {
     fprintf(stderr,
-        "usage: redist --case slab_zx|block_xpencil --method alltoallv|p2p -N n\n"
+        "usage: redist --case slab_zx|block_xpencil|slab_xpencil --method alltoallv|p2p|alltoallw -N n\n"
         "              [--grid gx,gy,gz]   3D block grid (block case, default: near-cubic)\n"
-        "              [--pgrid qy,qz]     x-pencil grid (block case, default: gx*gy,gz)\n"
+        "              [--pgrid qy,qz]     x-pencil grid (block case, default: gx*gy,gz;\n"
+        "                                  slab_xpencil, default: sqrt(P),sqrt(P))\n"
         "              [--warmup 10] [--iters 50] [--id S07] [--placement 1node|nodes]\n"
         "              [--csv results.csv] [--raw raw.csv]\n");
 }
@@ -209,8 +228,11 @@ int main(int argc, char **argv)
 
     int is_slab = cas && !strcmp(cas, "slab_zx");
     int is_block = cas && !strcmp(cas, "block_xpencil");
+    int is_xslab = cas && !strcmp(cas, "slab_xpencil");
     int is_p2p = method && !strcmp(method, "p2p");
-    if ((!is_slab && !is_block) || !method || (!is_p2p && strcmp(method, "alltoallv")) || N <= 0 || iters < 1) {
+    int is_w = method && !strcmp(method, "alltoallw");
+    if ((!is_slab && !is_block && !is_xslab) || !method || (!is_p2p && !is_w && strcmp(method, "alltoallv"))
+        || N <= 0 || iters < 1) {
         if (rank == 0) usage();
         MPI_Abort(MPI_COMM_WORLD, 1);
     }
@@ -223,6 +245,18 @@ int main(int argc, char **argv)
         for (int r = 0; r < P; r++) { src[r] = slab_box(N, P, r, 2); dst[r] = slab_box(N, P, r, 0); }
         snprintf(from_grid, sizeof from_grid, "1x%d", P);
         snprintf(to_grid, sizeof to_grid, "1x%d", P);
+    } else if (is_xslab) {
+        if (qy == 0) {                          /* default: square pencil grid */
+            qy = qz = (int)lround(sqrt((double)P));
+            if (qy * qz != P) { if (rank == 0) fprintf(stderr, "P=%d is not a square: give --pgrid qy,qz\n", P); MPI_Abort(MPI_COMM_WORLD, 1); }
+        }
+        if (N % P || qy * qz != P) {
+            if (rank == 0) fprintf(stderr, "bad sizes: P=%d must divide N=%ld and equal qy*qz=%dx%d\n", P, N, qy, qz);
+            MPI_Abort(MPI_COMM_WORLD, 1);
+        }
+        for (int r = 0; r < P; r++) { src[r] = slab_box(N, P, r, 2); dst[r] = xpencil_box(N, qy, qz, r); }
+        snprintf(from_grid, sizeof from_grid, "1x%d", P);
+        snprintf(to_grid, sizeof to_grid, "%dx%d", qy, qz);
     } else {
         if (g[0] == 0) default_grid(P, g);
         if (qy == 0) { qy = g[0] * g[1]; qz = g[2]; }
@@ -254,19 +288,33 @@ int main(int argc, char **argv)
         if (p != rank && sc > 0) { off_msgs++; off_bytes += sc * (long)sizeof(elem_t); }
     }
 
+    /* M3: one datatype per partner instead of pack buffers (count 0 / MPI_BYTE elsewhere). */
+    int *wscount = NULL, *wrcount = NULL, *wdispl = NULL;
+    MPI_Datatype *stype = NULL, *rtype = NULL;
+    if (is_w) {
+        wscount = calloc(P, sizeof(int)); wrcount = calloc(P, sizeof(int)); wdispl = calloc(P, sizeof(int));
+        stype = malloc(P * sizeof(MPI_Datatype)); rtype = malloc(P * sizeof(MPI_Datatype));
+        for (int p = 0; p < P; p++) {
+            stype[p] = rtype[p] = MPI_BYTE;
+            if (scount[p]) { stype[p] = box_type(src[rank], sbox[p]); wscount[p] = 1; }
+            if (rcount[p]) { rtype[p] = box_type(dst[rank], rbox[p]); wrcount[p] = 1; }
+        }
+    }
+
     long nin = box_count(src[rank]), nout = box_count(dst[rank]);
+    long nsbuf = is_w ? 0 : stotal, nrbuf = is_w ? 0 : rtotal;   /* M3 needs no pack buffers */
     elem_t *in = malloc(nin * sizeof(elem_t)), *out = malloc(nout * sizeof(elem_t));
-    elem_t *sbuf = malloc((stotal ? stotal : 1) * sizeof(elem_t));
-    elem_t *rbuf = malloc((rtotal ? rtotal : 1) * sizeof(elem_t));
+    elem_t *sbuf = malloc((nsbuf ? nsbuf : 1) * sizeof(elem_t));
+    elem_t *rbuf = malloc((nrbuf ? nrbuf : 1) * sizeof(elem_t));
     if (!in || !out || !sbuf || !rbuf) {
         fprintf(stderr, "rank %d: out of memory (need %.2f GiB)\n", rank,
-                (nin + nout + stotal + rtotal) * (double)sizeof(elem_t) / (1 << 30));
+                (nin + nout + nsbuf + nrbuf) * (double)sizeof(elem_t) / (1 << 30));
         MPI_Abort(MPI_COMM_WORLD, 1);
     }
     fill(in, src[rank], N);
     memset(out, 0, nout * sizeof(elem_t));
-    memset(sbuf, 0, stotal * sizeof(elem_t));   /* touch pages before timing */
-    memset(rbuf, 0, rtotal * sizeof(elem_t));
+    memset(sbuf, 0, nsbuf * sizeof(elem_t));    /* touch pages before timing */
+    memset(rbuf, 0, nrbuf * sizeof(elem_t));
 
     MPI_Request *req = malloc(2 * P * sizeof(MPI_Request));
     double *t = malloc(4 * (size_t)iters * sizeof(double));   /* pack, exch, unpack, total */
@@ -277,11 +325,14 @@ int main(int argc, char **argv)
         double t0 = MPI_Wtime();
 
         elem_t *sp = sbuf;
-        for (int p = 0; p < P; p++)
-            if (scount[p]) sp = pack_box(in, src[rank], sbox[p], sp);
+        if (!is_w)
+            for (int p = 0; p < P; p++)
+                if (scount[p]) sp = pack_box(in, src[rank], sbox[p], sp);
         double t1 = MPI_Wtime();
 
-        if (!is_p2p) {
+        if (is_w) {
+            MPI_Alltoallw(in, wscount, wdispl, stype, out, wrcount, wdispl, rtype, MPI_COMM_WORLD);
+        } else if (!is_p2p) {
             MPI_Alltoallv(sbuf, scount, sdispl, ELEM_MPI, rbuf, rcount, rdispl, ELEM_MPI, MPI_COMM_WORLD);
         } else {
             int nreq = 0;
@@ -298,8 +349,9 @@ int main(int argc, char **argv)
         double t2 = MPI_Wtime();
 
         const elem_t *rp = rbuf;
-        for (int p = 0; p < P; p++)
-            if (rcount[p]) rp = unpack_box(out, dst[rank], rbox[p], rp);
+        if (!is_w)
+            for (int p = 0; p < P; p++)
+                if (rcount[p]) rp = unpack_box(out, dst[rank], rbox[p], rp);
         double t3 = MPI_Wtime();
 
         if (it >= 0) {
@@ -376,6 +428,13 @@ int main(int argc, char **argv)
 
     free(src); free(dst); free(sbox); free(rbox); free(scount); free(sdispl); free(rcount); free(rdispl);
     free(in); free(out); free(sbuf); free(rbuf); free(req); free(t); free(tmax);
+    if (is_w) {
+        for (int p = 0; p < P; p++) {
+            if (stype[p] != MPI_BYTE) MPI_Type_free(&stype[p]);
+            if (rtype[p] != MPI_BYTE) MPI_Type_free(&rtype[p]);
+        }
+        free(stype); free(rtype); free(wscount); free(wrcount); free(wdispl);
+    }
     MPI_Finalize();
     return all_errors ? 2 : 0;
 }
