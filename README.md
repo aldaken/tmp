@@ -44,7 +44,7 @@ In `submit.sh`, the course tag is either **`dphpc`** (200h, max 24h runtime) or 
 | Nodes per job | 1, on every partition | "Several nodes" rows cannot run here |
 | Account `dphpc` | 4 cores, 24 GB, 1 GPU | P ≤ 4, N ≤ 512 |
 | Account `dphpc_4gpu` | 16 cores, 96 GB, 4 GPUs | P ≤ 16, N ≤ 1024; P = 64 does not fit |
-| Jobs per user | 2 running, 3 submitted | put many runs into one job |
+| Jobs per user | 3 submitted at a time | put many runs into one job |
 | CPU-only partition | batch jobs are moved to the GPU nodes | not usable |
 | Open MPI 4.1.6 | not CUDA-aware; miscounts slots inside Slurm | GPU buffers go through host memory; `mpirun` needs `--oversubscribe` |
 
@@ -61,6 +61,12 @@ DRY=1 jobs/submit.sh S07 B01   # show the runs and the sbatch commands, submit n
 jobs/submit.sh S07 B01         # submit
 NS="64 128" jobs/submit.sh leo # a group of rows, only some sizes
 ```
+Jobs are not exclusive: other jobs share the machine, and `NODE=<name>` is only a request (in our
+first sweep two of three jobs ran elsewhere). Every CSV line therefore records `host` and `job`.
+Repeat a sweep in several jobs: at N=64 the same run differs by about 50% between jobs, from
+N=256 on by about 4%.
+
+`python3 leo/plot.py` turns `results/*.csv` into figures (`results/plots/`) and a summary table.
 - results -> `results/<row>.csv` (one line per run) and `results/raw/<row>.csv` (every iteration)
 - logs -> `results/logs/`
 - to add your rows: one line in the `ROWS` table in `jobs/submit.sh` (row, P list, binary,

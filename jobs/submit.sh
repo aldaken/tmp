@@ -11,7 +11,7 @@
 #   - 1 node per job on every partition: the plan's "Several nodes" rows cannot run here.
 #   - account dphpc:       4 cores, 24 GB
 #   - account dphpc_4gpu: 16 cores, 96 GB, 4 GPUs (50 h budget: only used when needed)
-#   - 2 running and 3 submitted jobs per user
+#   - 3 submitted jobs per user at a time
 # So every run (row, P, N) goes into one of two jobs: "small" (fits dphpc) or "big"
 # (needs dphpc_4gpu). Runs that fit neither are skipped with a message.
 #

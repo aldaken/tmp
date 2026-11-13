@@ -115,7 +115,7 @@ def fig_m2_vs_m1(df, path):
         ps = sorted(set(r[r["case"] == case]["P"]))
         # end labels: push the two apart vertically when the lines end close together
         ends = {P: r[(r["case"] == case) & (r["P"] == P)].sort_values("N")["med"].iloc[-1] for P in ps}
-        close = len(ps) == 2 and abs(ends[ps[0]] - ends[ps[1]]) < 0.15
+        close = len(ps) == 2 and abs(ends[ps[0]] - ends[ps[1]]) < 0.4
         for P, colour in zip(ps, (BLUE, ORANGE)):
             d = r[(r["case"] == case) & (r["P"] == P)].sort_values("N")
             dy = 0 if not close else (7 if P == max(ends, key=ends.get) else -7)
