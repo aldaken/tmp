@@ -45,4 +45,5 @@ Thumbs.db
 
 # Leo's benchmark
 leo/redist
+leo/redist_gpu
 results/logs/
