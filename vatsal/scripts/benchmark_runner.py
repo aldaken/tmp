@@ -8,13 +8,13 @@ and generates publication-quality plots (N-sweeps, P-sweeps / strong scaling, sp
 
 Usage Examples:
     # Basic run with defaults (N=[128, 256], P=16):
-    python benchmark_runner.py
+    python scripts/benchmark_runner.py
 
     # Sweep both N and P:
-    python benchmark_runner.py --cases S01 S03 --n-list 64 128 256 --p 2 4 8 16
+    python scripts/benchmark_runner.py --cases S01 S03 --n-list 64 128 256 --p 2 4 8 16
 
     # Generate plots from an existing CSV without rerunning benchmarks:
-    python benchmark_runner.py --plot-only benchmark_results.csv --plot-dir plots
+    python scripts/benchmark_runner.py --plot-only results/benchmark_results.csv
 """
 
 import argparse
@@ -25,15 +25,20 @@ import sys
 import os
 from collections import defaultdict
 
+# Project layout: vatsal/{src,bin,scripts,results}; this file lives in scripts/
+ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+BIN_DIR = os.path.join(ROOT_DIR, "bin")
+RESULTS_DIR = os.path.join(ROOT_DIR, "results")
+
 BENCHMARK_BINARIES = {
-    "S01": {"bin": "./s01_slab_z_to_y", "method": "M1 Alltoall(v) + manual pack", "placement": "1 node"},
-    "S02": {"bin": "./s02_slab_z_to_y", "method": "M1 Alltoall(v) + manual pack", "placement": "Several nodes"},
-    "S03": {"bin": "./s03_slab_z_to_y", "method": "M2 Isend/Irecv + manual pack", "placement": "1 node"},
-    "S04": {"bin": "./s04_slab_z_to_y", "method": "M2 Isend/Irecv + manual pack", "placement": "Several nodes"},
-    "G01": {"bin": "./g01_slab_z_to_y", "method": "M1 Alltoall + GPU pack/unpack", "placement": "1 node (GPU)"},
-    "G02": {"bin": "./g02_slab_z_to_y", "method": "M1 Alltoall + GPU pack/unpack", "placement": "Several nodes (GPU)"},
-    "G03": {"bin": "./g03_slab_z_to_y", "method": "M2 Isend/Irecv + GPU pack/unpack", "placement": "1 node (GPU)"},
-    "G04": {"bin": "./g04_slab_z_to_y", "method": "M2 Isend/Irecv + GPU pack/unpack", "placement": "Several nodes (GPU)"},
+    "S01": {"bin": os.path.join(BIN_DIR, "s01_slab_z_to_y"), "method": "M1 Alltoall(v) + manual pack", "placement": "1 node"},
+    "S02": {"bin": os.path.join(BIN_DIR, "s02_slab_z_to_y"), "method": "M1 Alltoall(v) + manual pack", "placement": "Several nodes"},
+    "S03": {"bin": os.path.join(BIN_DIR, "s03_slab_z_to_y"), "method": "M2 Isend/Irecv + manual pack", "placement": "1 node"},
+    "S04": {"bin": os.path.join(BIN_DIR, "s04_slab_z_to_y"), "method": "M2 Isend/Irecv + manual pack", "placement": "Several nodes"},
+    "G01": {"bin": os.path.join(BIN_DIR, "g01_slab_z_to_y"), "method": "M1 Alltoall + GPU pack/unpack", "placement": "1 node (GPU)"},
+    "G02": {"bin": os.path.join(BIN_DIR, "g02_slab_z_to_y"), "method": "M1 Alltoall + GPU pack/unpack", "placement": "Several nodes (GPU)"},
+    "G03": {"bin": os.path.join(BIN_DIR, "g03_slab_z_to_y"), "method": "M2 Isend/Irecv + GPU pack/unpack", "placement": "1 node (GPU)"},
+    "G04": {"bin": os.path.join(BIN_DIR, "g04_slab_z_to_y"), "method": "M2 Isend/Irecv + GPU pack/unpack", "placement": "Several nodes (GPU)"},
 }
 
 CASE_COLORS = {
@@ -90,9 +95,12 @@ def run_single(case_id, n, p, iter_count=30, warmup=10):
 
     if not os.path.isfile(binary):
         print(f"[WARN] Binary {binary} not found. Trying to compile via make...")
-        subprocess.run(["make", binary.replace("./", "")], check=False)
+        subprocess.run(["make", "-C", ROOT_DIR, os.path.relpath(binary, ROOT_DIR)], check=False)
 
-    cmd = ["mpirun", "-np", str(p), binary, "-N", str(n), "-iter", str(iter_count), "-warmup", str(warmup), "-check"]
+    # --oversubscribe: Open MPI miscounts Slurm slots and refuses to launch without it
+    # btl_vader_single_copy_mechanism none: CMA is blocked on the cluster (ptrace_scope=2)
+    cmd = ["mpirun", "--oversubscribe", "--mca", "btl_vader_single_copy_mechanism", "none",
+           "-np", str(p), binary, "-N", str(n), "-iter", str(iter_count), "-warmup", str(warmup), "-check"]
     print(f"[RUN] {' '.join(cmd)}")
 
     try:
@@ -157,7 +165,7 @@ def generate_plots(csv_path, plot_dir="plots"):
         print("         pip install matplotlib")
         print("       (or on clusters without root: pip install --user matplotlib)")
         print(f"\n[TIP] Alternatively, run the plotting step on your local machine using the generated CSV:")
-        print(f"         python benchmark_runner.py --plot-only {csv_path} --plot-dir {plot_dir}\n")
+        print(f"         python scripts/benchmark_runner.py --plot-only {csv_path} --plot-dir {plot_dir}\n")
         return
 
     data = load_results_from_csv(csv_path)
@@ -436,16 +444,16 @@ def main():
                         help="Number of timed iterations (default: 30)")
     parser.add_argument("--warmup", type=int, default=10,
                         help="Number of warmup iterations (default: 10)")
-    parser.add_argument("--output", default="benchmark_results.csv",
-                        help="CSV output path (default: benchmark_results.csv)")
+    parser.add_argument("--output", default=os.path.join(RESULTS_DIR, "benchmark_results.csv"),
+                        help="CSV output path (default: results/benchmark_results.csv)")
     parser.add_argument("--append", action="store_true",
                         help="Append results to existing CSV file instead of overwriting")
     parser.add_argument("--plot", action="store_true", default=True,
                         help="Generate benchmark plots automatically (default: True)")
     parser.add_argument("--no-plot", dest="plot", action="store_false",
                         help="Disable plot generation")
-    parser.add_argument("--plot-dir", default="plots",
-                        help="Directory to save generated plots (default: plots)")
+    parser.add_argument("--plot-dir", default=os.path.join(RESULTS_DIR, "plots"),
+                        help="Directory to save generated plots (default: results/plots)")
     parser.add_argument("--plot-only", type=str, default=None,
                         help="Skip benchmark runs and only generate plots from a CSV file")
 

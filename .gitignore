@@ -24,11 +24,8 @@ plots/
 *.obj
 *.exe
 *.out
-vatsal/s01_slab_z_to_y
-vatsal/s02_slab_z_to_y
-vatsal/s03_slab_z_to_y
-vatsal/s04_slab_z_to_y
-vatsal/transpose_simple
+vatsal/bin/
+vatsal/results/logs/
 
 # Python cache and environments
 __pycache__/

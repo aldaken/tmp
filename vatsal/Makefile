@@ -1,68 +1,40 @@
-CC      ?= mpicc
+CC      = mpicc
 CFLAGS  ?= -O3 -std=c99 -Wall -Wextra
 LDFLAGS ?= -lm
 
 NVCC      ?= nvcc
 NVCCFLAGS ?= -O3 -std=c++11 -Xcompiler -Wall
-MPI_LIBS  ?= -lmpi
 
-TARGETS     = s01_slab_z_to_y s02_slab_z_to_y s03_slab_z_to_y s04_slab_z_to_y transpose_simple
-GPU_TARGETS = g01_slab_z_to_y g02_slab_z_to_y g03_slab_z_to_y g04_slab_z_to_y
+# Automatically detect MPI compiler include paths and link flags
+MPI_INC   ?= $(shell mpicc --showme:compile 2>/dev/null || mpicc -show 2>/dev/null | tr ' ' '\n' | grep '^-I' | tr '\n' ' ')
+MPI_LIBS  ?= $(shell mpicc --showme:link 2>/dev/null || mpicc -show 2>/dev/null | tr ' ' '\n' | grep -E '^-[lL]' | tr '\n' ' ' || echo "-lmpi")
+
+SRC = src
+BIN = bin
+
+CPU_NAMES = s01_slab_z_to_y s02_slab_z_to_y s03_slab_z_to_y s04_slab_z_to_y
+GPU_NAMES = g01_slab_z_to_y g02_slab_z_to_y g03_slab_z_to_y g04_slab_z_to_y
+
+TARGETS     = $(addprefix $(BIN)/,$(CPU_NAMES))
+GPU_TARGETS = $(addprefix $(BIN)/,$(GPU_NAMES))
 
 all: $(TARGETS) $(GPU_TARGETS)
+cpu: $(TARGETS)
+gpu: $(GPU_TARGETS)
 
-s01_slab_z_to_y: s01_slab_z_to_y.c common.h
+# Shorthand: `make s01_slab_z_to_y` builds bin/s01_slab_z_to_y
+$(CPU_NAMES) $(GPU_NAMES): %: $(BIN)/%
+
+$(BIN):
+	mkdir -p $@
+
+$(BIN)/s%: $(SRC)/s%.c $(SRC)/common.h | $(BIN)
 	$(CC) $(CFLAGS) $< -o $@ $(LDFLAGS)
 
-s02_slab_z_to_y: s02_slab_z_to_y.c common.h
-	$(CC) $(CFLAGS) $< -o $@ $(LDFLAGS)
-
-s03_slab_z_to_y: s03_slab_z_to_y.c common.h
-	$(CC) $(CFLAGS) $< -o $@ $(LDFLAGS)
-
-s04_slab_z_to_y: s04_slab_z_to_y.c common.h
-	$(CC) $(CFLAGS) $< -o $@ $(LDFLAGS)
-
-transpose_simple: transpose_simple.c
-	$(CC) $(CFLAGS) $< -o $@ $(LDFLAGS)
-
-g01_slab_z_to_y: g01_slab_z_to_y.cu common_gpu.cuh common.h
-	$(NVCC) $(NVCCFLAGS) $< -o $@ $(MPI_LIBS)
-
-g02_slab_z_to_y: g02_slab_z_to_y.cu common_gpu.cuh common.h
-	$(NVCC) $(NVCCFLAGS) $< -o $@ $(MPI_LIBS)
-
-g03_slab_z_to_y: g03_slab_z_to_y.cu common_gpu.cuh common.h
-	$(NVCC) $(NVCCFLAGS) $< -o $@ $(MPI_LIBS)
-
-g04_slab_z_to_y: g04_slab_z_to_y.cu common_gpu.cuh common.h
-	$(NVCC) $(NVCCFLAGS) $< -o $@ $(MPI_LIBS)
-
-run_s01: s01_slab_z_to_y
-	mpirun -np 16 ./s01_slab_z_to_y -N 256 -iter 30 -warmup 10 -check
-
-run_s02: s02_slab_z_to_y
-	mpirun -np 16 ./s02_slab_z_to_y -N 256 -iter 30 -warmup 10 -check
-
-run_s03: s03_slab_z_to_y
-	mpirun -np 16 ./s03_slab_z_to_y -N 256 -iter 30 -warmup 10 -check
-
-run_s04: s04_slab_z_to_y
-	mpirun -np 16 ./s04_slab_z_to_y -N 256 -iter 30 -warmup 10 -check
-
-run_g01: g01_slab_z_to_y
-	mpirun -np 4 ./g01_slab_z_to_y -N 256 -iter 30 -warmup 10 -check
-
-run_g02: g02_slab_z_to_y
-	mpirun -np 4 ./g02_slab_z_to_y -N 256 -iter 30 -warmup 10 -check
-
-run_g03: g03_slab_z_to_y
-	mpirun -np 4 ./g03_slab_z_to_y -N 256 -iter 30 -warmup 10 -check
-
-run_g04: g04_slab_z_to_y
-	mpirun -np 4 ./g04_slab_z_to_y -N 256 -iter 30 -warmup 10 -check
+$(BIN)/g%: $(SRC)/g%.cu $(SRC)/common_gpu.cuh $(SRC)/common.h | $(BIN)
+	$(NVCC) $(NVCCFLAGS) $(MPI_INC) $< -o $@ $(MPI_LIBS)
 
 clean:
-	rm -f $(TARGETS) $(GPU_TARGETS) *.o
+	rm -rf $(BIN)
 
-.PHONY: all clean run_s01 run_s02 run_s03 run_s04 run_g01 run_g02 run_g03 run_g04
+.PHONY: all cpu gpu clean $(CPU_NAMES) $(GPU_NAMES)
