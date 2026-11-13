@@ -12,6 +12,9 @@
 !report/dft-performance.pdf
 # Benchmark outputs and results
 *.csv
+# ...but keep the measured results of the plan rows
+!results/*.csv
+!results/raw/*.csv
 plots/
 **/plots/
 *.png
@@ -39,3 +42,8 @@ ENV/
 .DS_Store
 Thumbs.db
 .vscode/
+
+# Leo's benchmark
+leo/redist
+leo/redist_gpu
+results/logs/
