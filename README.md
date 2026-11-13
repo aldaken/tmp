@@ -67,6 +67,40 @@ Repeat a sweep in several jobs: at N=64 the same run differs by about 50% betwee
 N=256 on by about 4%.
 
 `python3 leo/plot.py` turns `results/*.csv` into figures (`results/plots/`) and a summary table.
+
+#### How to reproduce Leo's rows (S07, S09, B01, B03)
+Which file does what:
+
+| File | Purpose |
+|---|---|
+| `leo/redist.c` | the benchmark (CPU, MPI); built as `leo/redist`; **all results in `results/` come from this** |
+| `leo/redist_gpu.cu` | the same benchmark on GPUs; tested at P=4 on 4 GPUs (`dphpc_4gpu`), not used for any results yet |
+| `jobs/submit.sh`, `jobs/run_list.sbatch` | choose the runs and submit them to Slurm |
+| `leo/plot.py` | figures and summary table from `results/*.csv` |
+
+One run on your own machine (needs an MPI installation):
+```bash
+cd leo && make redist
+mpirun --oversubscribe -np 4 ./redist --case slab_zx --method alltoallv -N 64
+```
+`--case` is `slab_zx` or `block_xpencil`, `--method` is `alltoallv` or `p2p`, `-N` is the cube size.
+The output line ends in `yes` if the redistribution was correct.
+
+The full sweep on the cluster:
+```bash
+# on your machine: copy the code. Never copy results/, or older files overwrite newer ones there.
+rsync -avzCF --exclude results . <name>@student-cluster.inf.ethz.ch:/home/<name>/dphpc
+# on the cluster
+cd dphpc && make -C leo redist
+DRY=1 jobs/submit.sh leo          # shows the runs, submits nothing
+NODE=studgpu-node06 jobs/submit.sh leo
+squeue -u <name>                  # empty list = finished
+# on your machine: fetch the results and plot them
+rsync -az --include='*/' --include='*.csv' --exclude='*' <name>@student-cluster.inf.ethz.ch:/home/<name>/dphpc/results/ results/
+python3 leo/plot.py
+```
+The sweep is P = 4, 16 (slab) and 8, 16 (block) for N = 64 to 1024, in one job of about 30 minutes.
+Repeat it in a few jobs: the same run varies a lot between jobs at N=64.
 - results -> `results/<row>.csv` (one line per run) and `results/raw/<row>.csv` (every iteration)
 - logs -> `results/logs/`
 - to add your rows: one line in the `ROWS` table in `jobs/submit.sh` (row, P list, binary,
