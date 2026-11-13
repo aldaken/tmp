@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Plots and a summary table for Leo's rows (S07, S09, B01, B03).
 
-  python3 leo/plot.py [results_dir] [out_dir]        defaults: results  results/plots
+  python3 leo/plot.py [results_dir] [out_dir]
+
+Defaults: the repository's results/ folder and results/plots/, from any working directory.
 
 Reads results/<row>.csv as written by leo/redist. A run (row, P, N) may appear several
 times, once per Slurm job. A point is the median over jobs; whiskers show the fastest
@@ -156,7 +158,9 @@ def print_table(runs):
 
 
 def main():
-    results_dir = sys.argv[1] if len(sys.argv) > 1 else "results"
+    # default: the repository's results/ folder, wherever the script is called from
+    repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    results_dir = sys.argv[1] if len(sys.argv) > 1 else os.path.join(repo, "results")
     out_dir = sys.argv[2] if len(sys.argv) > 2 else os.path.join(results_dir, "plots")
     os.makedirs(out_dir, exist_ok=True)
     df = load(results_dir)
