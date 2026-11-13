@@ -1,65 +1,99 @@
 #!/bin/bash
-# Submit plan rows to Slurm. Run from the repository root.
+# Submit plan rows to Slurm on the D-INFK student cluster. Run from the repository root.
 #
-#   jobs/submit.sh S07 S08          submit some rows
-#   jobs/submit.sh leo              submit all of Leo's rows (S07-S10, B01-B04)
-#   DRY=1 jobs/submit.sh leo        print the sbatch commands only
+#   jobs/submit.sh S07 B01          submit some rows
+#   jobs/submit.sh leo              submit a group of rows (see ROW_GROUPS)
+#   DRY=1 jobs/submit.sh leo        show what would run, submit nothing
+#   NS="64 128" jobs/submit.sh S07  only some sizes
 #
-# "1node"  = all P ranks on one node (in-node copies).
-# "nodes"  = ranks spread evenly over NODES_MULTI nodes, traffic over the network.
+# What the cluster allows (measured November 2026):
+#   - 1 node per job on every partition: the plan's "Several nodes" rows cannot run here.
+#   - account dphpc:       4 cores, 24 GB
+#   - account dphpc_4gpu: 16 cores, 96 GB, 4 GPUs (50 h budget: only used when needed)
+#   - 2 running and 3 submitted jobs per user
+# So every run (row, P, N) goes into one of two jobs: "small" (fits dphpc) or "big"
+# (needs dphpc_4gpu). Runs that fit neither are skipped with a message.
 #
-# Sweep sheet: slab P = 4 16 64, block P = 8 (2x2x2) and 64 (4x4x4).
-# P=64 on one node needs a node with >= 64 cores; set CORES_PER_NODE to match
-# the cluster and rows that don't fit are skipped with a message.
-#
-# Other people can add their rows to the table below; the binary only needs the
-# same flags (--case --method -N --id --placement --csv --raw).
+# Adding rows: one line per row in ROWS. The arguments are a template: {N} {P} {ROW} {CSV}
+# {RAW} are filled in for every run. Any MPI binary works; it does not need leo/redist's flags.
 
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-CORES_PER_NODE=${CORES_PER_NODE:-128}
-NODES_MULTI=${NODES_MULTI:-4}
-ACCOUNT_ARGS=${ACCOUNT_ARGS:-}      # e.g. "--account=dphpc --partition=normal"
+NS=${NS:-"64 128 256 512 1024"}
+TIME_SMALL=${TIME_SMALL:-02:00:00}
+TIME_BIG=${TIME_BIG:-04:00:00}
+BYTES_PER_ELEM=${BYTES_PER_ELEM:-16}     # complex double, as in the Sweep sheet
 
-# row      case            method     placement  P list   bin           extra args
+# Block rows: leo/redist picks the grids itself. P=8: 2x2x2 blocks -> 4x2 x-pencils,
+# P=16: 2x2x4 blocks -> 4x4 x-pencils.
+LEO_ARGS="-N {N} --id {ROW} --placement 1node --csv {CSV} --raw {RAW}"
 ROWS="
-S07        slab_zx         alltoallv  1node      4,16,64  leo/redist    -
-S08        slab_zx         alltoallv  nodes      4,16,64  leo/redist    -
-S09        slab_zx         p2p        1node      4,16,64  leo/redist    -
-S10        slab_zx         p2p        nodes      4,16,64  leo/redist    -
-B01        block_xpencil   alltoallv  1node      8,64     leo/redist    -
-B02        block_xpencil   alltoallv  nodes      8,64     leo/redist    -
-B03        block_xpencil   p2p        1node      8,64     leo/redist    -
-B04        block_xpencil   p2p        nodes      8,64     leo/redist    -
+# row | P list | binary     | arguments
+S07   | 4,16   | leo/redist | --case slab_zx --method alltoallv ${LEO_ARGS}
+S09   | 4,16   | leo/redist | --case slab_zx --method p2p ${LEO_ARGS}
+B01   | 8,16   | leo/redist | --case block_xpencil --method alltoallv ${LEO_ARGS}
+B03   | 8,16   | leo/redist | --case block_xpencil --method p2p ${LEO_ARGS}
+# Example for another binary (uncomment and adapt):
+# S01 | 4,16   | vatsal/s01_slab_z_to_y | -N {N} -iter 50 -warmup 10 -check
 "
+# Rows of the plan that need several nodes.
+BLOCKED="S02 S04 S06 S08 S10 S12 P02 P04 P06 P08 P09 P10 P12 P14 P16 P18 P19 P20 B02 B04 B06 B08 B10 B12 X01 X02 X03"
 
-declare -A ROW_GROUPS=( [leo]="S07 S08 S09 S10 B01 B02 B03 B04" )
+declare -A ROW_GROUPS=( [leo]="S07 S09 B01 B03" )
+
+trim() { local s=$1; s="${s#"${s%%[![:space:]]*}"}"; s="${s%"${s##*[![:space:]]}"}"; printf '%s' "$s"; }
 
 want=()
 for a in "$@"; do
-    if [[ -n ${ROW_GROUPS[$a]:-} ]]; then want+=(${ROW_GROUPS[$a]}); else want+=("$a"); fi
+    if [[ -n ${ROW_GROUPS[$a]:-} ]]; then
+        read -r -a group <<< "${ROW_GROUPS[$a]}"; want+=("${group[@]}")
+    else
+        want+=("$a")
+    fi
 done
-(( ${#want[@]} )) || { sed -n '2,8p' "$0"; exit 1; }
+(( ${#want[@]} )) || { sed -n '2,7p' "$0"; exit 1; }
 
-mkdir -p results/logs
+small="" big=""
 for id in "${want[@]}"; do
-    line=$(awk -v id="$id" '$1 == id' <<< "$ROWS")
-    [[ -n $line ]] || { echo "unknown row: $id"; continue; }
-    read -r row cas method placement plist bin extra <<< "$line"
-    [[ $extra == - ]] && extra=""
+    if [[ " ${BLOCKED} " == *" ${id} "* ]]; then
+        echo "skip ${id}: needs several nodes, this cluster allows 1 node per job"; continue
+    fi
+    line=$(grep -v '^[[:space:]]*#' <<< "${ROWS}" | awk -F'|' -v id="${id}" '{k=$1; gsub(/[ \t]/, "", k)} k == id')
+    [[ -n ${line} ]] || { echo "unknown row: ${id}"; continue; }
+    IFS='|' read -r row plist bin args <<< "${line}"
+    row=$(trim "${row}"); plist=$(trim "${plist}"); bin=$(trim "${bin}"); args=$(trim "${args}")
+    [[ -x ${bin} || -n ${DRY:-} ]] || { echo "skip ${row}: ${bin} is not built"; continue; }
     for P in ${plist//,/ }; do
-        if [[ $placement == 1node ]]; then
-            (( P <= CORES_PER_NODE )) || { echo "skip $row P=$P: does not fit on one node"; continue; }
-            nodes=1
-        else
-            nodes=$(( P < NODES_MULTI ? P : NODES_MULTI ))
-            (( P % nodes == 0 )) || { echo "skip $row P=$P: not divisible by $nodes nodes"; continue; }
-        fi
-        cmd=(sbatch $ACCOUNT_ARGS --job-name="${row}-P${P}" --nodes="$nodes"
-             --ntasks="$P" --ntasks-per-node=$(( P / nodes ))
-             --export=ALL,ROW="$row",CASE="$cas",METHOD="$method",PLACEMENT="$placement",BIN="$bin",EXTRA="$extra"
-             jobs/run_row.sbatch)
-        if [[ -n ${DRY:-} ]]; then echo "${cmd[*]}"; else "${cmd[@]}"; fi
+        for N in ${NS}; do
+            # Memory: input, output, send and receive buffer, each one full tensor in total.
+            mem_gb=$(( 4 * BYTES_PER_ELEM * N * N * N / 1073741824 ))
+            a=${args//\{N\}/${N}}; a=${a//\{P\}/${P}}; a=${a//\{ROW\}/${row}}
+            a=${a//\{CSV\}/results/${row}.csv}; a=${a//\{RAW\}/results/raw/${row}.csv}
+            run="${row} ${P} ${N} ${bin} ${a}"
+            if   (( P <= 4  && mem_gb <= 16 )); then small+="${run}"$'\n'
+            elif (( P <= 16 && mem_gb <= 72 )); then big+="${run}"$'\n'
+            else echo "skip ${row} P=${P} N=${N}: needs ${P} cores and about ${mem_gb} GB"
+            fi
+        done
     done
 done
+
+submit() {   # tier, run list, sbatch options...
+    local tier=$1 runs=$2; shift 2
+    [[ -n ${runs} ]] || return 0
+    local n; n=$(grep -c . <<< "${runs}")
+    if [[ -n ${DRY:-} ]]; then
+        echo "--- ${tier}: ${n} runs, would submit: sbatch --job-name=redist-${tier} $* jobs/run_list.sbatch"
+        printf '%s' "${runs}"
+        return 0
+    fi
+    mkdir -p results/logs results/raw
+    local list; list="results/logs/runs-${tier}-$(date +%Y%m%d-%H%M%S).txt"
+    printf '%s' "${runs}" > "${list}"
+    echo "--- ${tier}: ${n} runs, list in ${list}"
+    sbatch --job-name="redist-${tier}" "$@" --export=ALL,RUNS="${list}" jobs/run_list.sbatch
+}
+
+submit small "${small}" --account=dphpc --ntasks=4 --time="${TIME_SMALL}"
+submit big   "${big}"   --account=dphpc_4gpu --gpus=4 --ntasks=16 --time="${TIME_BIG}"

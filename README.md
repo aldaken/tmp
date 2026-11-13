@@ -12,7 +12,7 @@ make report.pdf
 # create ssh key
 ssh-keygen -t ed25519 -f ~/.ssh/id_ed25519_infcluster
 # copy ssh key
-ssh-copy-id -i id_ed25519_infcluster -o IdentitiesOnly=yes <name>@student-cluster.inf.ethz.ch
+ssh-copy-id -i ~/.ssh/id_ed25519_infcluster.pub -o IdentitiesOnly=yes <name>@student-cluster.inf.ethz.ch
 # test whether you can log in without password
 ssh -i ~/.ssh/id_ed25519_infcluster <name>@student-cluster.inf.ethz.ch
 ```
@@ -37,6 +37,34 @@ bash submit.sh <nodes> <ranks-per-node> <minutes> <binary> [args...]
 - output -> see `slurm-<jobid>.out`
 
 In `submit.sh`, the course tag is either **`dphpc`** (200h, max 24h runtime) or `dphpc_4gpu` (50h) if you need four GPUs.
+
+#### What the student cluster allows (measured November 2026)
+| Limit | Value | What it means for the plan |
+|---|---|---|
+| Nodes per job | 1, on every partition | "Several nodes" rows cannot run here |
+| Account `dphpc` | 4 cores, 24 GB, 1 GPU | P ≤ 4, N ≤ 512 |
+| Account `dphpc_4gpu` | 16 cores, 96 GB, 4 GPUs | P ≤ 16, N ≤ 1024; P = 64 does not fit |
+| Jobs per user | 2 running, 3 submitted | put many runs into one job |
+| CPU-only partition | batch jobs are moved to the GPU nodes | not usable |
+| Open MPI 4.1.6 | not CUDA-aware; miscounts slots inside Slurm | GPU buffers go through host memory; `mpirun` needs `--oversubscribe` |
+
+Whatever you ask for, Slurm gives you the cores of your account (check with `sbatch --test-only`).
+Logs full of `Read -1, expected ..., errno = 1` come from Open MPI's in-node copy path, which is not
+permitted here; `--mca btl_vader_single_copy_mechanism none` is the usual way to turn it off
+(`jobs/run_list.sbatch` sets it).
+
+#### Running plan rows (`jobs/submit.sh`)
+`submit.sh` above runs one binary once. `jobs/submit.sh` runs whole rows of the plan: every P and N
+of a row, sorted into at most two jobs (one per account) so the job limit is not a problem.
+```bash
+DRY=1 jobs/submit.sh S07 B01   # show the runs and the sbatch commands, submit nothing
+jobs/submit.sh S07 B01         # submit
+NS="64 128" jobs/submit.sh leo # a group of rows, only some sizes
+```
+- results -> `results/<row>.csv` (one line per run) and `results/raw/<row>.csv` (every iteration)
+- logs -> `results/logs/`
+- to add your rows: one line in the `ROWS` table in `jobs/submit.sh` (row, P list, binary,
+  argument template with `{N} {P} {ROW} {CSV} {RAW}`). Any MPI binary works.
 
 ## links
 - project description: [Benchmarking tensor distribution and redistribution](https://docs.google.com/document/d/1-IXWMCAApHUNFG53khynerODMIwkCLqr3szK4W97PPw/edit?tab=t.0#heading=h.qpg5w4klymak)
