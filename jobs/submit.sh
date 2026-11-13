@@ -5,6 +5,7 @@
 #   jobs/submit.sh leo              submit a group of rows (see ROW_GROUPS)
 #   DRY=1 jobs/submit.sh leo        show what would run, submit nothing
 #   NS="64 128" jobs/submit.sh S07  only some sizes
+#   NODE=studgpu-node06 jobs/submit.sh leo   always the same machine
 #
 # What the cluster allows (measured November 2026):
 #   - 1 node per job on every partition: the plan's "Several nodes" rows cannot run here.
@@ -24,6 +25,8 @@ NS=${NS:-"64 128 256 512 1024"}
 TIME_SMALL=${TIME_SMALL:-02:00:00}
 TIME_BIG=${TIME_BIG:-04:00:00}
 BYTES_PER_ELEM=${BYTES_PER_ELEM:-16}     # complex double, as in the Sweep sheet
+ONE_JOB=${ONE_JOB:-1}      # 1: put all runs in the 16-core job, so they share one machine
+NODE=${NODE:-}             # e.g. studgpu-node06: always use this machine (same CPU for every sweep)
 
 # Block rows: leo/redist picks the grids itself. P=8: 2x2x2 blocks -> 4x2 x-pencils,
 # P=16: 2x2x4 blocks -> 4x4 x-pencils.
@@ -95,5 +98,10 @@ submit() {   # tier, run list, sbatch options...
     sbatch --job-name="redist-${tier}" "$@" --export=ALL,RUNS="${list}" jobs/run_list.sbatch
 }
 
-submit small "${small}" --account=dphpc --ntasks=4 --time="${TIME_SMALL}"
-submit big   "${big}"   --account=dphpc_4gpu --gpus=4 --ntasks=16 --time="${TIME_BIG}"
+# Results from different machines or accounts are not comparable (different CPUs), so by
+# default everything runs in the 16-core job. ONE_JOB=0 moves small runs to the dphpc account.
+if [[ ${ONE_JOB} == 1 ]]; then big="${small}${big}"; small=""; fi
+node_opt=(); [[ -n ${NODE} ]] && node_opt=(--nodelist="${NODE}")
+
+submit small "${small}" --account=dphpc --ntasks=4 --time="${TIME_SMALL}" "${node_opt[@]}"
+submit big   "${big}"   --account=dphpc_4gpu --gpus=4 --ntasks=16 --time="${TIME_BIG}" "${node_opt[@]}"

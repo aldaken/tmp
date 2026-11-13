@@ -348,13 +348,19 @@ int main(int argc, char **argv)
         const char *header =
             "id,case,method,N,P,from_grid,to_grid,placement,nodes,iters,"
             "pack_us,exchange_us,unpack_us,total_us,total_ci_lo_us,total_ci_hi_us,"
-            "exchange_ci_lo_us,exchange_ci_hi_us,max_bytes_per_rank,max_msgs_per_rank,correct\n";
-        char line[512];
+            "exchange_ci_lo_us,exchange_ci_hi_us,max_bytes_per_rank,max_msgs_per_rank,correct,backend,host,job\n";
+        /* where and in which job this ran: results differ between machines and between jobs */
+        char host[MPI_MAX_PROCESSOR_NAME + 1] = "";
+        int host_len = 0;
+        MPI_Get_processor_name(host, &host_len);
+        host[strcspn(host, ".")] = 0;            /* short name, without the domain */
+        const char *job = getenv("SLURM_JOB_ID");
+        char line[768];
         snprintf(line, sizeof line,
-                 "%s,%s,%s,%ld,%d,%s,%s,%s,%s,%d,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%ld,%ld,%s\n",
+                 "%s,%s,%s,%ld,%d,%s,%s,%s,%s,%d,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%ld,%ld,%s,%s,%s,%s\n",
                  id, cas, method, N, P, from_grid, to_grid, placement, nodes_str, iters,
                  med[0], med[1], med[2], med[3], lo[3], hi[3], lo[1], hi[1],
-                 max_bytes, max_msgs, all_errors == 0 ? "yes" : "NO");
+                 max_bytes, max_msgs, all_errors == 0 ? "yes" : "NO", "cpu", host, job ? job : "");
         if (csv) {
             FILE *f = fopen(csv, "r");
             int fresh = (f == NULL);
