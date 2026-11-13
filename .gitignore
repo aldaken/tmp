@@ -1,2 +1,45 @@
+# latex intermediates
+*.aux
+*.bbl
+*.blg
+*.log
+*.fls
+*.fdb_latexmk
+*.synctex.gz
+*.pdf
+
+# keep the vector image(s) for the report
+!report/dft-performance.pdf
+# Benchmark outputs and results
+*.csv
+plots/
+**/plots/
+*.png
+
+# Compiled C / MPI binaries and objects
+*.o
+*.obj
+*.exe
+*.out
+vatsal/s01_slab_z_to_y
+vatsal/s02_slab_z_to_y
+vatsal/s03_slab_z_to_y
+vatsal/s04_slab_z_to_y
+vatsal/transpose_simple
+
+# Python cache and environments
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+ENV/
+
+# OS / Editor artifacts
+.DS_Store
+Thumbs.db
+.vscode/
+
+# Leo's benchmark
 leo/redist
 results/logs/
