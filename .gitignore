@@ -1,0 +1,46 @@
+# latex intermediates
+*.aux
+*.bbl
+*.blg
+*.log
+*.fls
+*.fdb_latexmk
+*.synctex.gz
+*.pdf
+
+# keep the vector image(s) for the report
+!report/dft-performance.pdf
+# Benchmark outputs and results
+*.csv
+# ...but keep the measured results of the plan rows
+!results/*.csv
+!results/raw/*.csv
+plots/
+**/plots/
+*.png
+
+# Compiled C / MPI binaries and objects
+*.o
+*.obj
+*.exe
+*.out
+vatsal/bin/
+vatsal/results/logs/
+
+# Python cache and environments
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+ENV/
+
+# OS / Editor artifacts
+.DS_Store
+Thumbs.db
+.vscode/
+
+# Leo's benchmark
+leo/redist
+leo/redist_gpu
+results/logs/
