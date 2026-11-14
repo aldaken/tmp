@@ -19,6 +19,16 @@
 #include <stdlib.h>
 #include <string.h>
 
+size_t slabzy_src_elems(const Slab *g)
+{
+    return (size_t)g->nz_loc * (size_t)g->Ny * (size_t)g->Nx;
+}
+
+
+size_t slabzy_dst_elems(const Slab *g)
+{
+    return (size_t)g->Nz * (size_t)g->ny_loc * (size_t)g->Nx;
+}
 /**
  * For each partner q the following holds (nz_loc/z0 = own source,
  * ny_loc = own destination y-planes, y0_q/ny_q = y-range of q in the

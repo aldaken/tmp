@@ -66,17 +66,6 @@ static inline void slabzy_init(Slab *g, long Nx, long Ny, long Nz, int P, int ra
     block_range(Ny, P, rank, &g->y0, &g->ny_loc); /* Ziel:   y wird zerlegt */
 }
 
-static inline size_t slabzy_src_elems(const Slab *g)
-{
-    return (size_t)g->nz_loc * (size_t)g->Ny * (size_t)g->Nx;
-}
-
-
-static inline size_t slabzy_dst_elems(const Slab *g)
-{
-    return (size_t)g->Nz * (size_t)g->ny_loc * (size_t)g->Nx;
-}
-
 
 typedef struct {
     MPI_Comm comm;

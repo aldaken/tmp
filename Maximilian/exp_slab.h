@@ -15,6 +15,9 @@
 
 #include "common.h"
 
+size_t slabzy_src_elems(const Slab *g);
+size_t slabzy_dst_elems(const Slab *g);
+
 /**
  * Builds the exchange plan (datatypes, counts, byte offsets).
  * Returns: 0 = ok, 1 = local buffer too large for the int byte offsets
