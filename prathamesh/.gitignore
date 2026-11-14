@@ -3,3 +3,7 @@ pingpong/test_*.csv
 pingpong/test.png
 pingpong/results_*/
 pingpong/pingpong_*.log
+slab2pencil/slab2pencil
+slab2pencil/test_*.csv
+slab2pencil/results_*/
+slab2pencil/slab2pencil_*.log

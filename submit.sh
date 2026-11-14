@@ -1,7 +1,7 @@
 #!/bin/bash
 # submit.sh - run any MPI binary on the student cluster.
 # Usage:   ./submit.sh <nodes> <ranks-per-node> <minutes> <binary> [args...]
-# Example: ./submit.sh 2 16 30 ./Prathamesh/pingpong/pingpong -m 8 -M 67108864
+# Example: ./submit.sh 2 16 30 ./prathamesh/pingpong/pingpong -m 8 -M 67108864
 #          ./submit.sh 1 4  10 ./djordje/p11_pencil_y_to_z_m1 -N 256
 set -euo pipefail
 [ $# -ge 4 ] || { sed -n '2,4p' "$0"; exit 1; }

@@ -10,11 +10,14 @@ Usage:
                  [--plot out.png]
 
 Each CSV gets its own fit (e.g. 1 pair vs 8 pairs, in-node vs cross-node).
-Put the cross-node, realistic-pairs numbers into the sheet's calculator:
-  'Alpha-beta model'!B12 = alpha (µs), B13 = bandwidth (GB/s).
+Into the sheet's calculator ('Alpha-beta model'!B12 = alpha (µs),
+B13 = bandwidth (GB/s)) goes the fit whose placement and number of pairs
+match the experiment. On the student cluster (one node per job) that is the
+in-node run with k = P/2 pairs.
 """
 import argparse
 import csv
+import os
 import sys
 
 import numpy as np
@@ -34,6 +37,10 @@ def load(path):
     t = np.array([float(r["oneway_us_median"]) for r in rows])
     worst = np.array([float(r["oneway_us_worst_pair"]) for r in rows])
     label = f"{rows[0]['pairs']} pair(s), cross-node={rows[0]['cross_node']}"
+    # Placement runs are named like intranode_2pairs_crosssocket.csv: add the suffix.
+    stem = os.path.splitext(os.path.basename(path))[0]
+    if "pairs_" in stem:
+        label += ", " + stem.split("pairs_", 1)[1]
     return label, meta, b, t, worst
 
 
