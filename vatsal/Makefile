@@ -1,40 +1,27 @@
-CC      = mpicc
-CFLAGS  ?= -O3 -std=c99 -Wall -Wextra
-LDFLAGS ?= -lm
+# Build flags follow leo/Makefile.
+MPICC  ?= mpicc
+CFLAGS ?= -O3 -march=native -std=c11 -Wall -Wextra
 
-NVCC      ?= nvcc
-NVCCFLAGS ?= -O3 -std=c++11 -Xcompiler -Wall
+NVCC ?= nvcc
+# sm_61 (1080 Ti), sm_75 (2080 Ti), sm_86 PTX (JIT-compiled for newer cards)
+GPU_ARCH ?= -gencode arch=compute_61,code=sm_61 -gencode arch=compute_75,code=sm_75 \
+            -gencode arch=compute_86,code=sm_86 -gencode arch=compute_86,code=compute_86
 
-# Automatically detect MPI compiler include paths and link flags
-MPI_INC   ?= $(shell mpicc --showme:compile 2>/dev/null || mpicc -show 2>/dev/null | tr ' ' '\n' | grep '^-I' | tr '\n' ' ')
-MPI_LIBS  ?= $(shell mpicc --showme:link 2>/dev/null || mpicc -show 2>/dev/null | tr ' ' '\n' | grep -E '^-[lL]' | tr '\n' ' ' || echo "-lmpi")
+all: bin/redist bin/redist_gpu
+cpu: bin/redist
+gpu: bin/redist_gpu
 
-SRC = src
-BIN = bin
-
-CPU_NAMES = s01_slab_z_to_y s02_slab_z_to_y s03_slab_z_to_y s04_slab_z_to_y
-GPU_NAMES = g01_slab_z_to_y g02_slab_z_to_y g03_slab_z_to_y g04_slab_z_to_y
-
-TARGETS     = $(addprefix $(BIN)/,$(CPU_NAMES))
-GPU_TARGETS = $(addprefix $(BIN)/,$(GPU_NAMES))
-
-all: $(TARGETS) $(GPU_TARGETS)
-cpu: $(TARGETS)
-gpu: $(GPU_TARGETS)
-
-# Shorthand: `make s01_slab_z_to_y` builds bin/s01_slab_z_to_y
-$(CPU_NAMES) $(GPU_NAMES): %: $(BIN)/%
-
-$(BIN):
+bin:
 	mkdir -p $@
 
-$(BIN)/s%: $(SRC)/s%.c $(SRC)/common.h | $(BIN)
-	$(CC) $(CFLAGS) $< -o $@ $(LDFLAGS)
+bin/redist: src/redist.c | bin
+	$(MPICC) $(CFLAGS) $< -o $@ -lm
 
-$(BIN)/g%: $(SRC)/g%.cu $(SRC)/common_gpu.cuh $(SRC)/common.h | $(BIN)
-	$(NVCC) $(NVCCFLAGS) $(MPI_INC) $< -o $@ $(MPI_LIBS)
+# nvcc does not add MPI flags itself: take them from mpicxx
+bin/redist_gpu: src/redist_gpu.cu | bin
+	$(NVCC) -O3 $(GPU_ARCH) $(shell mpicxx --showme:compile) $< -o $@ $(shell mpicxx --showme:link) -lcudart -lm
 
 clean:
-	rm -rf $(BIN)
+	rm -rf bin
 
-.PHONY: all cpu gpu clean $(CPU_NAMES) $(GPU_NAMES)
+.PHONY: all cpu gpu clean
