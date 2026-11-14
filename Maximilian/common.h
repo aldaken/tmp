@@ -66,7 +66,6 @@ static inline void slabzy_init(Slab *g, long Nx, long Ny, long Nz, int P, int ra
     block_range(Ny, P, rank, &g->y0, &g->ny_loc); /* Ziel:   y wird zerlegt */
 }
 
-
 typedef struct {
     MPI_Comm comm;
     int P;
