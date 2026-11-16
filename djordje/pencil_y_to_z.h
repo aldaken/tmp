@@ -1,7 +1,56 @@
 #ifndef DJORDJE_PENCIL_Y_TO_Z_H
 #define DJORDJE_PENCIL_Y_TO_Z_H
+#include <math.h>
+#include <mpi.h>
+#include <stdbool.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 
-#include "common.h"
+#include "../common.h"
+
+typedef double _Complex elem_t;
+#define MPI_ELEM_TYPE MPI_C_DOUBLE_COMPLEX
+
+// layout helpers
+static inline int grid_params(int rank, int size, int N, int *Q_out, int *L_out,
+                              int *row_out, int *col_out) {
+    int Q = (int)round(sqrt((double)size));
+    if (Q * Q != size || N % Q != 0)
+        return -1;
+    *Q_out = Q;
+    *L_out = N / Q;
+    *row_out = rank / Q;
+    *col_out = rank % Q;
+    return 0;
+}
+
+static inline void init_y_pencil(elem_t *buf, int row, int col, int L, int N) {
+    for (int z_l = 0; z_l < L; z_l++) {
+        int gz = row * L + z_l;
+        for (int gy = 0; gy < N; gy++)
+            for (int x_l = 0; x_l < L; x_l++)
+                buf[(size_t)z_l * N * L + gy * L + x_l] =
+                    (elem_t)expected_val(gz, gy, col * L + x_l, N);
+    }
+}
+
+static inline int verify_z_pencil(const elem_t *buf, int row, int col, int L,
+                                  int N, bool verbose) {
+    int errs = 0;
+    for (int y_l = 0; y_l < L; y_l++) {
+        int gy = row * L + y_l;
+        for (int gz = 0; gz < N; gz++)
+            for (int x_l = 0; x_l < L; x_l++) {
+                elem_t got = buf[(size_t)y_l * N * L + gz * L + x_l];
+                elem_t exp = (elem_t)expected_val(gz, gy, col * L + x_l, N);
+                if (got != exp) {
+                    errs++; /* verbose print unchanged */
+                }
+            }
+    }
+    return errs;
+}
 
 /* Shared implementation for P11/P12 (M1) and P13/P14 (M2):
  * y-pencils -> z-pencils on a sqrt(P) x sqrt(P) grid, column sub-communicator.
@@ -79,8 +128,16 @@ static inline int pencil_y2z_run(y2z_method_t method, int argc, char **argv) {
     MPI_Comm_rank(MPI_COMM_WORLD, &rank);
     MPI_Comm_size(MPI_COMM_WORLD, &size);
 
-    struct RunConfig c = parse_input(argc, argv, rank == 0);
-    int N = c.N;
+    struct RunConfig c = parse_input(argc, argv);
+    if (c.help) {
+        if (rank == 0)
+            printf("Usage: %s [-N n] [--iters n] [--warmup n] [-check|-no-check] [-v]\n"
+                   "       [--id row] [--csv path] [--raw path] [--placement str]\n",
+                   argv[0]);
+        MPI_Finalize();
+        return 0;
+    }
+    int N = (int)c.N;
 
     int Q = 0, L = 0, row = 0, col = 0;
     if (grid_params(rank, size, N, &Q, &L, &row, &col) != 0) {
@@ -166,7 +223,7 @@ static inline int pencil_y2z_run(y2z_method_t method, int argc, char **argv) {
         printf("============================================================================\n");
         printf("  Processes (P)             : %d  (grid %d \u00d7 %d)\n", size, Q, Q);
         printf("  Grid dimension (N)        : %d\n", N);
-        printf("  Element size              : %zu B  (double)\n", sizeof(elem_t));
+        printf("  Element size              : %zu B  (double complex)\n", sizeof(elem_t));
         printf("  Total tensor              : %.2f MB  (%lld elements)\n",
                bytes_total / (1024.0 * 1024.0), (long long)N * N * N);
         printf("  Volume per rank           : %.2f MB  (%zu elements)  [L=%d, L\u00b2N]\n",

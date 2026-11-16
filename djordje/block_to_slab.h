@@ -1,7 +1,69 @@
 #ifndef DJORDJE_BLOCK_TO_SLAB_H
 #define DJORDJE_BLOCK_TO_SLAB_H
 
-#include "common.h"
+#include "../common.h"
+
+typedef double _Complex elem_t;
+#define MPI_ELEM_TYPE MPI_C_DOUBLE_COMPLEX
+
+// layout helpers
+
+// block_params: get cube-root grid info
+static inline int block_params(int rank, int size, int N,
+                               int *Q_out, int *B_out, int *Sz_out,
+                               int *rx_out, int *ry_out, int *rz_out) {
+    int Q = (int)round(cbrt((double)size));
+    if (Q * Q * Q != size || N % Q != 0 || N % size != 0)
+        return -1;
+    *Q_out = Q;
+    *B_out = N / Q;     // block extent per dimension
+    *Sz_out = N / size; // z-slab extent per rank
+    int Q2 = Q * Q;
+    *rx_out = rank / Q2;
+    *ry_out = (rank / Q) % Q;
+    *rz_out = rank % Q;
+    return 0;
+}
+
+// Initialize 3D block source buffer
+// Storage: [B][B][B], index z_l*B*B + y_l*B + x_l
+static inline void init_block(elem_t *buf,
+                              int rx, int ry, int rz, int B, int N) {
+    for (int z_l = 0; z_l < B; z_l++) {
+        int gz = rz * B + z_l;
+        for (int y_l = 0; y_l < B; y_l++) {
+            int gy = ry * B + y_l;
+            for (int x_l = 0; x_l < B; x_l++) {
+                buf[(size_t)z_l * B * B + y_l * B + x_l] =
+                    expected_val(gz, gy, rx * B + x_l, N);
+            }
+        }
+    }
+}
+
+// Verify Z-slab target buffer for rank r
+// Storage: [Sz][N][N], index z_l*N*N + y*N + x
+static inline int verify_z_slab(const elem_t *buf,
+                                int rank, int Sz, int N, bool verbose) {
+    int errs = 0;
+    for (int z_l = 0; z_l < Sz; z_l++) {
+        int gz = rank * Sz + z_l;
+        for (int gy = 0; gy < N; gy++) {
+            for (int gx = 0; gx < N; gx++) {
+                elem_t got = buf[(size_t)z_l * N * N + gy * N + gx];
+                elem_t exp = expected_val(gz, gy, gx, N);
+                if (got != exp) {
+                    errs++;
+                    if (errs <= 5 && verbose)
+                        fprintf(stderr,
+                                "[Rank %d] Mismatch at (z=%d,y=%d,x=%d): got %.0f expected %.0f\n",
+                                rank, gz, gy, gx, (double)got, (double)exp);
+                }
+            }
+        }
+    }
+    return errs;
+}
 
 /* Shared implementation for B07/B08 (M1) and B09/B10 (M2):
  * 3D blocks -> z-slabs on a Q×Q×Q grid.  Only the exchange step differs. */
@@ -95,8 +157,16 @@ static inline int block_b2s_run(b2s_method_t method, int argc, char **argv) {
     MPI_Comm_rank(MPI_COMM_WORLD, &rank);
     MPI_Comm_size(MPI_COMM_WORLD, &size);
 
-    struct RunConfig c = parse_input(argc, argv, rank == 0);
-    int N = c.N;
+    struct RunConfig c = parse_input(argc, argv);
+    if (c.help) {
+        if (rank == 0)
+            printf("Usage: %s [-N n] [--iters n] [--warmup n] [-check|-no-check] [-v]\n"
+                   "       [--id row] [--csv path] [--raw path] [--placement str]\n",
+                   argv[0]);
+        MPI_Finalize();
+        return 0;
+    }
+    int N = (int)c.N;
 
     int Q = 0, B = 0, Sz = 0, rx = 0, ry = 0, rz = 0;
     if (block_params(rank, size, N, &Q, &B, &Sz, &rx, &ry, &rz) != 0) {
@@ -213,7 +283,7 @@ static inline int block_b2s_run(b2s_method_t method, int argc, char **argv) {
         printf("============================================================================\n");
         printf("  Processes (P)             : %d  (grid %d \u00d7 %d \u00d7 %d)\n", size, Q, Q, Q);
         printf("  Grid dimension (N)        : %d\n", N);
-        printf("  Element size              : %zu B  (double)\n", sizeof(elem_t));
+        printf("  Element size              : %zu B  (double complex)\n", sizeof(elem_t));
         printf("  Total tensor              : %.2f MB  (%lld elements)\n",
                bytes_total / (1024.0 * 1024.0), (long long)N * N * N);
         printf("  Block volume per rank     : %.2f MB  (%zu elements)  [B=%d, B\u00b3]\n",
