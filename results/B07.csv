@@ -1,0 +1,6 @@
+id,case,method,N,P,from_grid,to_grid,placement,nodes,iters,pack_us,exchange_us,unpack_us,total_us,total_ci_lo_us,total_ci_hi_us,exchange_ci_lo_us,exchange_ci_hi_us,max_bytes_per_rank,max_msgs_per_rank,correct,backend,host,job
+B07,block_to_zslab,alltoallv,64,8,blocks_QxQxQ,zslabs,1node,1,50,58.655,123.220,61.959,242.620,240.834,246.034,121.791,124.767,524288,4,yes,cpu,studgpu-node02,4170
+B07,block_to_zslab,alltoallv,128,8,blocks_QxQxQ,zslabs,1node,1,50,1952.092,3151.205,2223.821,6827.270,6797.736,6934.898,3019.713,3206.521,4194304,4,yes,cpu,studgpu-node02,4170
+B07,block_to_zslab,alltoallv,256,8,blocks_QxQxQ,zslabs,1node,1,50,11293.217,17291.556,11678.073,39993.754,39952.895,40044.353,17245.909,17353.904,33554432,4,yes,cpu,studgpu-node02,4170
+B07,block_to_zslab,alltoallv,512,8,blocks_QxQxQ,zslabs,1node,1,50,81776.312,172682.240,81751.657,356953.455,348141.469,361094.484,139418.487,199684.208,268435456,4,yes,cpu,studgpu-node02,4170
+B07,block_to_zslab,alltoallv,1024,8,blocks_QxQxQ,zslabs,1node,1,50,794637.931,1324992.197,729627.092,2590725.538,2540202.537,2634456.819,1297462.702,1343994.833,2147483648,4,yes,cpu,studgpu-node02,4170
