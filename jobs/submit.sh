@@ -40,11 +40,12 @@ B03   | 8,16   | leo/redist | --case block_xpencil --method p2p ${LEO_ARGS}
 # Example for another binary (uncomment and adapt):
 # S01 | 4,16   | vatsal/s01_slab_z_to_y | -N {N} -iter 50 -warmup 10 -check
 # djordje's executables
-P11   | 4,16   | djordje/p11_pencil_y_to_z_m1 | -N {N} -iter 50 -warmup 10 -check --id {ROW} --csv {CSV} --raw {RAW} --placement 1node
-P13   | 4,16   | djordje/p13_pencil_y_to_z_m2 | -N {N} -iter 50 -warmup 10 -check --id {ROW} --csv {CSV} --raw {RAW} --placement 1node
-B07   | 8      | djordje/b07_block_to_slab_m1 | -N {N} -iter 50 -warmup 10 -check --id {ROW} --csv {CSV} --raw {RAW} --placement 1node
-B09   | 8      | djordje/b09_block_to_slab_m2 | -N {N} -iter 50 -warmup 10 -check --id {ROW} --csv {CSV} --raw {RAW} --placement 1node
+ P11   | 4,16   | djordje/p11_pencil_y_to_z_m1 | -N {N} -check --id {ROW} --csv {CSV} --raw {RAW} --placement 1node
+ B07   | 8      | djordje/b07_block_to_slab_m1 | -N {N} -check --id {ROW} --csv {CSV} --raw {RAW} --placement 1node
+ B09   | 8      | djordje/b09_block_to_slab_m2 | -N {N} -check --id {ROW} --csv {CSV} --raw {RAW} --placement 1node
+ P13   | 4,16   | djordje/p13_pencil_y_to_z_m2 | -N {N} -check --id {ROW} --csv {CSV} --raw {RAW} --placement 1node
 "
+
 # Rows of the plan that need several nodes.
 BLOCKED="S02 S04 S06 S08 S10 S12 P02 P04 P06 P08 P09 P10 P12 P14 P16 P18 P19 P20 B02 B04 B06 B08 B10 B12 X01 X02 X03"
 

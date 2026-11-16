@@ -26,7 +26,7 @@ import pandas as pd
 SURFACE, TEXT, TEXT2, GRID = "#fcfcfb", "#0b0b0b", "#52514e", "#e4e3df"
 BLUE, ORANGE, AQUA = "#2a78d6", "#eb6834", "#1baf7a"
 PHASES = [("pack_us", "pack", BLUE), ("exchange_us", "exchange", ORANGE), ("unpack_us", "unpack", AQUA)]
-CASE_NAME = {"slab_zx": "Slab z→x", "block_xpencil": "Block→x-pencil"}
+CASE_NAME = {"slab_zx": "Slab z→x", "block_xpencil": "Block→x-pencil", "pencil_y2z": "Y-pencil → Z-pencil", "block_to_zslab": "Block → Z-slab"}
 
 plt.rcParams.update({
     "figure.facecolor": SURFACE, "axes.facecolor": SURFACE, "savefig.facecolor": SURFACE,
@@ -63,11 +63,19 @@ def per_run(df):
 
 def fig_phase_share(runs, path):
     m1 = runs[runs["method"] == "alltoallv"]
-    panels = sorted(m1.groupby(["case", "P"]).groups, key=lambda k: (k[0] != "slab_zx", k[1]))
-    if not panels:
+    if m1.empty:
         return
-    fig, axes = plt.subplots(1, len(panels), figsize=(2.6 * len(panels) + 1.2, 3.4), sharey=True)
-    axes = [axes] if len(panels) == 1 else list(axes)
+    # Group panels by case family, then P. Slabs+pencils are column decompositions,
+    # blocks are 3D decompositions — keeping them adjacent reads better than alphabetical.
+    case_order = ["slab_zx", "pencil_y2z", "block_xpencil", "block_to_zslab"]
+    panels = sorted(m1.groupby(["case", "P"]).groups,
+                    key=lambda k: (case_order.index(k[0]) if k[0] in case_order else 99, k[1]))
+    ncols = 4
+    nrows = (len(panels) + ncols - 1) // ncols
+    fig, axes_grid = plt.subplots(nrows, ncols,
+                                  figsize=(2.9 * ncols + 0.6, 2.9 * nrows + 1.4),
+                                  sharey=True, squeeze=False)
+    axes = axes_grid.flatten()
     for ax, (case, P) in zip(axes, panels):
         d = m1[(m1["case"] == case) & (m1["P"] == P)].sort_values("N")
         parts = d[[c for c, _, _ in PHASES]]
@@ -81,20 +89,29 @@ def fig_phase_share(runs, path):
         ax.set_title(f"{CASE_NAME.get(case, case)}, P = {P}", loc="left")
         ax.set_xlabel("cube size N")
         ax.set_ylim(0, 100)
-    axes[0].set_ylabel("share of pack + exchange + unpack (%)")
-    # direct labels next to the last bar (the legend carries the same names)
-    last, d = axes[-1], m1[(m1["case"] == panels[-1][0]) & (m1["P"] == panels[-1][1])].sort_values("N")
-    parts = d[[c for c, _, _ in PHASES]].iloc[-1]
-    y = 0.0
-    for col, name, _ in PHASES:
-        s = 100 * parts[col] / parts.sum()
-        last.text(len(d) - 0.55, y + s / 2, name, va="center", ha="left", color=TEXT, clip_on=False)
-        y += s
+    # hide empty trailing cells
+    for ax in axes[len(panels):]:
+        ax.set_visible(False)
+    # y-label only on the leftmost column
+    for r in range(nrows):
+        axes[r * ncols].set_ylabel("share of pack + exchange + unpack (%)")
+    # phase labels on the right edge of the last used panel per row
+    for r in range(nrows):
+        last_idx = min((r + 1) * ncols, len(panels)) - 1
+        case, P = panels[last_idx]
+        d = m1[(m1["case"] == case) & (m1["P"] == P)].sort_values("N")
+        parts = d[[c for c, _, _ in PHASES]].iloc[-1]
+        y = 0.0
+        for col, name, _ in PHASES:
+            s = 100 * parts[col] / parts.sum()
+            axes[last_idx].text(len(d) - 0.45, y + s / 2, name, va="center", ha="left",
+                                color=TEXT, clip_on=False)
+            y += s
     fig.legend(*axes[0].get_legend_handles_labels(), loc="upper right", ncol=3, frameon=False,
                bbox_to_anchor=(0.99, 1.0))
     fig.suptitle("Where the time goes (M1: pack + Alltoallv + unpack)", x=0.01, ha="left",
                  fontweight="bold", fontsize=12)
-    fig.tight_layout(rect=(0, 0, 0.95, 0.93))
+    fig.tight_layout(rect=(0, 0, 0.98, 0.94))
     fig.savefig(path, dpi=200)
     plt.close(fig)
 
@@ -109,13 +126,17 @@ def fig_m2_vs_m1(df, path):
         return
     g = ratio.groupby(["case", "P", "N"])["ratio"]
     r = pd.DataFrame({"med": g.median(), "lo": g.min(), "hi": g.max()}).reset_index()
-    cases = [c for c in ("slab_zx", "block_xpencil") if c in set(r["case"])]
-    fig, axes = plt.subplots(1, len(cases), figsize=(4.3 * len(cases) + 0.6, 3.5), sharey=True)
-    axes = [axes] if len(cases) == 1 else list(axes)
+    case_order = ["slab_zx", "pencil_y2z", "block_xpencil", "block_to_zslab"]
+    cases = [c for c in case_order if c in set(r["case"])]
+    ncols = 2
+    nrows = (len(cases) + ncols - 1) // ncols
+    fig, axes_grid = plt.subplots(nrows, ncols,
+                                  figsize=(4.3 * ncols + 0.6, 3.3 * nrows + 1.0),
+                                  sharey=True, squeeze=False)
+    axes = axes_grid.flatten()
     for ax, case in zip(axes, cases):
         ax.axhline(1.0, color=TEXT2, linewidth=1)
         ps = sorted(set(r[r["case"] == case]["P"]))
-        # end labels: push the two apart vertically when the lines end close together
         ends = {P: r[(r["case"] == case) & (r["P"] == P)].sort_values("N")["med"].iloc[-1] for P in ps}
         close = len(ps) == 2 and abs(ends[ps[0]] - ends[ps[1]]) < 0.4
         for P, colour in zip(ps, (BLUE, ORANGE)):
@@ -136,12 +157,16 @@ def fig_m2_vs_m1(df, path):
         ax.set_title(CASE_NAME.get(case, case), loc="left")
         ax.set_xlabel("cube size N")
         ax.legend(frameon=False, loc="upper right")
+    for ax in axes[len(cases):]:
+        ax.set_visible(False)
     axes[0].set_ylabel("exchange time, M2 / M1")
+    if nrows > 1 and len(cases) > ncols:
+        axes[ncols].set_ylabel("exchange time, M2 / M1")
     fig.suptitle("Isend/Irecv (M2) relative to Alltoallv (M1)", x=0.01, ha="left",
                  fontweight="bold", fontsize=12)
-    fig.text(0.01, 0.9, "Above 1: Alltoallv is faster. Whiskers: fastest and slowest job.",
+    fig.text(0.01, 0.91, "Above 1: Alltoallv is faster. Whiskers: fastest and slowest job.",
              ha="left", va="top", color=TEXT2, fontsize=9)
-    fig.tight_layout(rect=(0, 0, 1, 0.88))
+    fig.tight_layout(rect=(0, 0, 1, 0.89))
     fig.savefig(path, dpi=200)
     plt.close(fig)
 

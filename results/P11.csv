@@ -1,0 +1,11 @@
+id,case,method,N,P,from_grid,to_grid,placement,nodes,iters,pack_us,exchange_us,unpack_us,total_us,total_ci_lo_us,total_ci_hi_us,exchange_ci_lo_us,exchange_ci_hi_us,max_bytes_per_rank,max_msgs_per_rank,correct,backend,host,job
+P11,pencil_y2z,alltoallv,64,4,ypencil,zpencil,1node,1,50,126.953,195.007,121.766,442.839,435.950,448.579,190.916,197.836,524288,1,yes,cpu,studgpu-node02,4170
+P11,pencil_y2z,alltoallv,128,4,ypencil,zpencil,1node,1,50,2146.635,3372.529,2018.059,7429.177,7373.615,7500.962,3335.252,3406.193,4194304,1,yes,cpu,studgpu-node02,4170
+P11,pencil_y2z,alltoallv,256,4,ypencil,zpencil,1node,1,50,19989.255,28764.567,17624.477,65473.366,64985.732,66922.219,28573.183,29252.711,33554432,1,yes,cpu,studgpu-node02,4170
+P11,pencil_y2z,alltoallv,512,4,ypencil,zpencil,1node,1,50,170091.759,225280.516,138061.630,492260.069,489574.874,496960.563,207628.121,230353.424,268435456,1,yes,cpu,studgpu-node02,4170
+P11,pencil_y2z,alltoallv,1024,4,ypencil,zpencil,1node,1,50,1181408.007,1623022.016,1170056.833,3684313.165,3617280.178,3735075.539,1566313.098,1714274.920,2147483648,1,yes,cpu,studgpu-node02,4170
+P11,pencil_y2z,alltoallv,64,16,ypencil,zpencil,1node,1,50,29.524,173.123,30.238,226.001,223.559,228.343,170.303,175.555,196608,3,yes,cpu,studgpu-node02,4170
+P11,pencil_y2z,alltoallv,128,16,ypencil,zpencil,1node,1,50,1360.736,2111.623,1256.720,4405.706,4398.371,4418.191,2091.270,2145.344,1572864,3,yes,cpu,studgpu-node02,4170
+P11,pencil_y2z,alltoallv,256,16,ypencil,zpencil,1node,1,50,8130.197,12245.757,8099.782,28167.263,28074.077,28407.620,12121.996,13209.131,12582912,3,yes,cpu,studgpu-node02,4170
+P11,pencil_y2z,alltoallv,512,16,ypencil,zpencil,1node,1,50,69668.688,104152.065,64810.467,233501.264,233292.989,247704.813,103839.512,104545.383,100663296,3,yes,cpu,studgpu-node02,4170
+P11,pencil_y2z,alltoallv,1024,16,ypencil,zpencil,1node,1,50,607217.797,909552.728,574483.789,1922796.228,1905362.387,1937916.998,893569.598,922889.158,805306368,3,yes,cpu,studgpu-node02,4170
