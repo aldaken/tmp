@@ -1,4 +1,8 @@
 # DPHPC project
+## links
+- project description: [Benchmarking tensor distribution and redistribution](https://docs.google.com/document/d/1-IXWMCAApHUNFG53khynerODMIwkCLqr3szK4W97PPw/edit?tab=t.0#heading=h.qpg5w4klymak)
+- project plan: [Google Sheets](https://docs.google.com/spreadsheets/d/13OrB7K3n3UYXcR-GGJLeellqNKXkWfRjlyTuD8gP7tI/edit?usp=sharing)
+
 ## Report
 in [`report`](report/), run
 ```bash
@@ -105,7 +109,3 @@ Repeat it in a few jobs: the same run varies a lot between jobs at N=64.
 - logs -> `results/logs/`
 - to add your rows: one line in the `ROWS` table in `jobs/submit.sh` (row, P list, binary,
   argument template with `{N} {P} {ROW} {CSV} {RAW}`). Any MPI binary works.
-
-## links
-- project description: [Benchmarking tensor distribution and redistribution](https://docs.google.com/document/d/1-IXWMCAApHUNFG53khynerODMIwkCLqr3szK4W97PPw/edit?tab=t.0#heading=h.qpg5w4klymak)
-- project plan: [Google Sheets](https://docs.google.com/spreadsheets/d/13OrB7K3n3UYXcR-GGJLeellqNKXkWfRjlyTuD8gP7tI/edit?usp=sharing)
