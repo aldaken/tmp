@@ -44,3 +44,10 @@ Thumbs.db
 leo/redist
 leo/redist_gpu
 results/logs/
+
+# djordje
+djordje/*
+djordje/!**.h
+djordje/!**.c
+djordje/!Makefile
+djordje/!README.md
