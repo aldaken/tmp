@@ -124,6 +124,7 @@ static inline int block_b2s_run(b2s_method_t method, int argc, char **argv) {
     }
 
     init_block(src_block, rx, ry, rz, B, N);
+    bool correct = false;
 
     int *scounts = (int *)calloc(size, sizeof(int));
     int *sdispls = (int *)calloc(size, sizeof(int));
@@ -150,7 +151,7 @@ static inline int block_b2s_run(b2s_method_t method, int argc, char **argv) {
                            rank, rz, rx, ry, Q, Q2, rz_slab, block_size);
         block_b2s_unpack(recv_buf, dst_slab, Q, B, Sz, N, block_size);
         int errs = verify_z_slab(dst_slab, rank, Sz, N, c.verbose);
-        check_and_report(errs, rank, MPI_COMM_WORLD);
+        correct = check_and_report(errs, rank, MPI_COMM_WORLD);
     }
 
     double *t_pack = (double *)malloc(c.iterations * sizeof(double));
@@ -181,48 +182,62 @@ static inline int block_b2s_run(b2s_method_t method, int argc, char **argv) {
         t_total[it] = (t3 - t0) * 1e6;
     }
 
-    double med_pack = compute_median(t_pack, c.iterations);
-    double med_comm = compute_median(t_comm, c.iterations);
-    double med_unpack = compute_median(t_unpack, c.iterations);
-    double med_total = compute_median(t_total, c.iterations);
+    const char *method_name = (method == B2S_M1) ? "alltoallv" : "p2p";
 
-    double max_pack, max_comm, max_unpack, max_total;
-    MPI_Reduce(&med_pack, &max_pack, 1, MPI_DOUBLE, MPI_MAX, 0, MPI_COMM_WORLD);
-    MPI_Reduce(&med_comm, &max_comm, 1, MPI_DOUBLE, MPI_MAX, 0, MPI_COMM_WORLD);
-    MPI_Reduce(&med_unpack, &max_unpack, 1, MPI_DOUBLE, MPI_MAX, 0, MPI_COMM_WORLD);
-    MPI_Reduce(&med_total, &max_total, 1, MPI_DOUBLE, MPI_MAX, 0, MPI_COMM_WORLD);
+    const double *t_all[4] = {t_pack, t_comm, t_unpack, t_total};
+    double med[4] = {0}, lo[4] = {0}, hi[4] = {0};
+    finalize_timing(&c, "block_to_zslab", method_name, size, N, t_all, MPI_COMM_WORLD, med, lo, hi);
+
+    int nodes = count_nodes(MPI_COMM_WORLD);
+
+    /* Bytes/messages this rank sends to *other* ranks (Leo's convention). */
+    long local_bytes = 0, local_msgs = 0;
+    for (int k = 0; k < Q2; k++) {
+        int s = rz * Q2 + k;
+        if (s != rank) {
+            local_bytes += (long)block_size * (long)sizeof(elem_t);
+            local_msgs += 1;
+        }
+    }
+    long max_bytes, max_msgs;
+    MPI_Reduce(&local_bytes, &max_bytes, 1, MPI_LONG, MPI_MAX, 0, MPI_COMM_WORLD);
+    MPI_Reduce(&local_msgs, &max_msgs, 1, MPI_LONG, MPI_MAX, 0, MPI_COMM_WORLD);
 
     if (rank == 0) {
         const char *row_id = (method == B2S_M1) ? "B07/B08" : "B09/B10";
-        const char *mname = (method == B2S_M1) ? "M1" : "M2";
         double bytes_total = (double)block_vol * sizeof(elem_t) * size;
-        double bytes_sent = (double)Q2 * block_size * sizeof(elem_t);
-        double bw_gbps = (bytes_total / (1024.0 * 1024.0 * 1024.0)) / (max_comm * 1e-6);
+        double bw_gbps = (bytes_total / (1024.0 * 1024.0 * 1024.0)) / (med[1] * 1e-6);
 
         printf("\n============================================================================\n");
-        printf(" Benchmark %s: Block → Z-slab Redistribution (3D grid, Method %s)\n", row_id, mname);
+        printf(" Benchmark %s: Block \u2192 Z-slab Redistribution (3D grid, Method %s)\n", row_id, method_name);
         printf("============================================================================\n");
-        printf("  Processes (P)             : %d  (grid %d × %d × %d)\n", size, Q, Q, Q);
+        printf("  Processes (P)             : %d  (grid %d \u00d7 %d \u00d7 %d)\n", size, Q, Q, Q);
         printf("  Grid dimension (N)        : %d\n", N);
         printf("  Element size              : %zu B  (double)\n", sizeof(elem_t));
         printf("  Total tensor              : %.2f MB  (%lld elements)\n",
                bytes_total / (1024.0 * 1024.0), (long long)N * N * N);
-        printf("  Block volume per rank     : %.2f MB  (%zu elements)  [B=%d, B³]\n",
+        printf("  Block volume per rank     : %.2f MB  (%zu elements)  [B=%d, B\u00b3]\n",
                (double)block_vol * sizeof(elem_t) / (1024.0 * 1024.0), block_vol, B);
-        printf("  Slab volume per rank      : %.2f MB  (%zu elements)  [Sz=%d, Sz·N²]\n",
+        printf("  Slab volume per rank      : %.2f MB  (%zu elements)  [Sz=%d, Sz\u00b7N\u00b2]\n",
                (double)slab_vol * sizeof(elem_t) / (1024.0 * 1024.0), slab_vol, Sz);
-        printf("  Block per send/recv       : %.2f KB  (%zu elements)  [Sz×B×B]\n",
+        printf("  Block per send/recv       : %.2f KB  (%zu elements)  [Sz\u00d7B\u00d7B]\n",
                (double)block_size * sizeof(elem_t) / 1024.0, block_size);
         printf("  Send partners per rank    : %d  (out of %d)\n", Q2, size);
-        printf("  Bytes sent per rank       : %.2f MB\n", bytes_sent / (1024.0 * 1024.0));
+        printf("  Bytes sent per rank       : %.2f MB\n", max_bytes / (1024.0 * 1024.0));
         printf("  Iterations                : %d  (warmup: %d)\n", c.iterations, c.warmup);
         printf("----------------------------------------------------------------------------\n");
-        printf("  Median Pack time          : %10.2f µs\n", max_pack);
-        printf("  Median Exchange time      : %10.2f µs   <--- [%s target metric]\n", max_comm, row_id);
-        printf("  Median Unpack time        : %10.2f µs\n", max_unpack);
-        printf("  Median Total time         : %10.2f µs\n", max_total);
+        printf("  Median Pack time          : %10.2f \u00b5s\n", med[0]);
+        printf("  Median Exchange time      : %10.2f \u00b5s  [95%% CI %.2f-%.2f]  <--- [%s target metric]\n",
+               med[1], lo[1], hi[1], row_id);
+        printf("  Median Unpack time        : %10.2f \u00b5s\n", med[2]);
+        printf("  Median Total time         : %10.2f \u00b5s  [95%% CI %.2f-%.2f]\n",
+               med[3], lo[3], hi[3]);
         printf("  Effective exchange BW     : %10.2f GB/s\n", bw_gbps);
         printf("============================================================================\n\n");
+
+        emit_csv(&c, "block_to_zslab", method_name, size, N,
+                 "blocks_QxQxQ", "zslabs", c.placement, nodes, med, lo, hi,
+                 max_bytes, max_msgs, correct);
     }
 
     free(src_block);

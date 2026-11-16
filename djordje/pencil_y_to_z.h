@@ -109,13 +109,14 @@ static inline int pencil_y2z_run(y2z_method_t method, int argc, char **argv) {
     }
 
     init_y_pencil(src_pencil, row, col, L, N);
+    bool correct = false;
 
     if (c.verify) {
         pencil_y2z_pack(src_pencil, send_buf, Q, L, N, block_vol);
         pencil_y2z_exchange(method, send_buf, recv_buf, Q, block_vol, my_col_rank, col_comm);
         pencil_y2z_unpack(recv_buf, dst_pencil, Q, L, N, block_vol);
         int errs = verify_z_pencil(dst_pencil, row, col, L, N, c.verbose);
-        check_and_report(errs, rank, MPI_COMM_WORLD);
+        correct = check_and_report(errs, rank, MPI_COMM_WORLD);
     }
 
     double *t_pack = (double *)malloc(c.iterations * sizeof(double));
@@ -144,47 +145,50 @@ static inline int pencil_y2z_run(y2z_method_t method, int argc, char **argv) {
         t_total[it] = (t3 - t0) * 1e6;
     }
 
-    double med_pack = compute_median(t_pack, c.iterations);
-    double med_comm = compute_median(t_comm, c.iterations);
-    double med_unpack = compute_median(t_unpack, c.iterations);
-    double med_total = compute_median(t_total, c.iterations);
+    const char *method_name = (method == Y2Z_M1) ? "alltoallv" : "p2p";
 
-    double max_pack, max_comm, max_unpack, max_total;
-    MPI_Reduce(&med_pack, &max_pack, 1, MPI_DOUBLE, MPI_MAX, 0, MPI_COMM_WORLD);
-    MPI_Reduce(&med_comm, &max_comm, 1, MPI_DOUBLE, MPI_MAX, 0, MPI_COMM_WORLD);
-    MPI_Reduce(&med_unpack, &max_unpack, 1, MPI_DOUBLE, MPI_MAX, 0, MPI_COMM_WORLD);
-    MPI_Reduce(&med_total, &max_total, 1, MPI_DOUBLE, MPI_MAX, 0, MPI_COMM_WORLD);
+    /* slowest rank per iteration, then median + 95% CI on rank 0. */
+    const double *t_all[4] = {t_pack, t_comm, t_unpack, t_total};
+    double med[4] = {0}, lo[4] = {0}, hi[4] = {0};
+    finalize_timing(&c, "pencil_y2z", method_name, size, N, t_all, MPI_COMM_WORLD, med, lo, hi);
+
+    int nodes = count_nodes(MPI_COMM_WORLD);
+    long max_bytes = (long)(Q - 1) * (long)block_vol * (long)sizeof(elem_t);
+    long max_msgs = Q - 1;
 
     if (rank == 0) {
         const char *row_id = (method == Y2Z_M1) ? "P11/P12" : "P13/P14";
-        const char *mname = (method == Y2Z_M1) ? "M1" : "M2";
         double bytes_total = (double)local_vol * sizeof(elem_t) * size;
-        double bytes_sent = (double)(Q - 1) * block_vol * sizeof(elem_t);
-        double bw_gbps = (bytes_total / (1024.0 * 1024.0 * 1024.0)) / (max_comm * 1e-6);
+        double bw_gbps = (bytes_total / (1024.0 * 1024.0 * 1024.0)) / (med[1] * 1e-6);
 
         printf("\n============================================================================\n");
-        printf(" Benchmark %s: Pencil Y → Z Redistribution (√P×√P grid, Method %s)\n", row_id, mname);
+        printf(" Benchmark %s: Pencil Y \u2192 Z Redistribution (\u221aP\u00d7\u221aP grid, Method %s)\n", row_id, method_name);
         printf("============================================================================\n");
-        printf("  Processes (P)             : %d  (grid %d × %d)\n", size, Q, Q);
+        printf("  Processes (P)             : %d  (grid %d \u00d7 %d)\n", size, Q, Q);
         printf("  Grid dimension (N)        : %d\n", N);
         printf("  Element size              : %zu B  (double)\n", sizeof(elem_t));
         printf("  Total tensor              : %.2f MB  (%lld elements)\n",
                bytes_total / (1024.0 * 1024.0), (long long)N * N * N);
-        printf("  Volume per rank           : %.2f MB  (%zu elements)  [L=%d, L²N]\n",
+        printf("  Volume per rank           : %.2f MB  (%zu elements)  [L=%d, L\u00b2N]\n",
                (double)local_vol * sizeof(elem_t) / (1024.0 * 1024.0), local_vol, L);
-        printf("  Block per rank-pair       : %.2f KB  (%zu elements)  [L³]\n",
+        printf("  Block per rank-pair       : %.2f KB  (%zu elements)  [L\u00b3]\n",
                (double)block_vol * sizeof(elem_t) / 1024.0, block_vol);
         printf("  Col-communicator size     : %d ranks\n", Q);
         printf("  Messages per rank         : %d\n", Q - 1);
-        printf("  Bytes sent per rank       : %.2f MB\n", bytes_sent / (1024.0 * 1024.0));
+        printf("  Bytes sent per rank       : %.2f MB\n", max_bytes / (1024.0 * 1024.0));
         printf("  Iterations                : %d  (warmup: %d)\n", c.iterations, c.warmup);
         printf("----------------------------------------------------------------------------\n");
-        printf("  Median Pack time          : %10.2f µs\n", max_pack);
-        printf("  Median Exchange time      : %10.2f µs   <--- [%s target metric]\n", max_comm, row_id);
-        printf("  Median Unpack time        : %10.2f µs\n", max_unpack);
-        printf("  Median Total time         : %10.2f µs\n", max_total);
+        printf("  Median Pack time          : %10.2f \u00b5s\n", med[0]);
+        printf("  Median Exchange time      : %10.2f \u00b5s  [95%% CI %.2f-%.2f]  <--- [%s target metric]\n",
+               med[1], lo[1], hi[1], row_id);
+        printf("  Median Unpack time        : %10.2f \u00b5s\n", med[2]);
+        printf("  Median Total time         : %10.2f \u00b5s  [95%% CI %.2f-%.2f]\n",
+               med[3], lo[3], hi[3]);
         printf("  Effective exchange BW     : %10.2f GB/s\n", bw_gbps);
         printf("============================================================================\n\n");
+
+        emit_csv(&c, "pencil_y2z", method_name, size, N, "ypencil", "zpencil",
+                 c.placement, nodes, med, lo, hi, max_bytes, max_msgs, correct);
     }
 
     free(src_pencil);
