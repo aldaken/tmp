@@ -25,7 +25,9 @@ contains
     end if
     p_row = prow     ! copies: decomp_2d_init may modify its grid arguments
     p_col = pcol
-    call decomp_2d_init(int(nx), int(ny), int(nz), p_row, p_col)
+    ! complex_pool: v2.1+ keeps transpose buffers in a memory pool that only holds real
+    ! arrays by default; a complex transpose then aborts with "No shape available".
+    call decomp_2d_init(int(nx), int(ny), int(nz), p_row, p_col, complex_pool=.true.)
   end subroutine yz_init
 
   subroutine yz_boxes(ys, ysz, zs, zsz) bind(C, name="yz_boxes")
