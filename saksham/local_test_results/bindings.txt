@@ -1,0 +1,72 @@
+=== none P=4
+[4e47cc6f2e56:03909] MCW rank 0 is not bound (or bound to all available processors)
+[4e47cc6f2e56:03914] MCW rank 3 is not bound (or bound to all available processors)
+[4e47cc6f2e56:03912] MCW rank 2 is not bound (or bound to all available processors)
+[4e47cc6f2e56:03910] MCW rank 1 is not bound (or bound to all available processors)
+=== none P=8
+[4e47cc6f2e56:03924] MCW rank 0 is not bound (or bound to all available processors)
+[4e47cc6f2e56:03925] MCW rank 1 is not bound (or bound to all available processors)
+[4e47cc6f2e56:03927] MCW rank 2 is not bound (or bound to all available processors)
+[4e47cc6f2e56:03930] MCW rank 3 is not bound (or bound to all available processors)
+[4e47cc6f2e56:03932] MCW rank 4 is not bound (or bound to all available processors)
+[4e47cc6f2e56:03935] MCW rank 5 is not bound (or bound to all available processors)
+[4e47cc6f2e56:03941] MCW rank 7 is not bound (or bound to all available processors)
+[4e47cc6f2e56:03939] MCW rank 6 is not bound (or bound to all available processors)
+=== core P=4
+--------------------------------------------------------------------------
+WARNING: Open MPI tried to bind a process but failed.  This is a
+warning only; your job will continue, though performance may
+be degraded.
+
+  Local host:        4e47cc6f2e56
+  Application name:  bin/redist_yz
+  Error message:     failed to bind memory
+  Location:          ../../../../../../orte/mca/rtc/hwloc/rtc_hwloc.c:447
+
+--------------------------------------------------------------------------
+[4e47cc6f2e56:03948] MCW rank 0 bound to socket 0[core 0[hwt 0-1]]: [BB/../../../../..]
+[4e47cc6f2e56:03948] MCW rank 1 bound to socket 0[core 1[hwt 0-1]]: [../BB/../../../..]
+[4e47cc6f2e56:03948] MCW rank 2 bound to socket 0[core 2[hwt 0-1]]: [../../BB/../../..]
+[4e47cc6f2e56:03948] MCW rank 3 bound to socket 0[core 3[hwt 0-1]]: [../../../BB/../..]
+[4e47cc6f2e56:03948] 3 more processes have sent help message help-orte-odls-default.txt / memory not bound
+[4e47cc6f2e56:03948] Set MCA parameter "orte_base_help_aggregate" to 0 to see all help / error messages
+=== hwthread P=4
+--------------------------------------------------------------------------
+WARNING: Open MPI tried to bind a process but failed.  This is a
+warning only; your job will continue, though performance may
+be degraded.
+
+  Local host:        4e47cc6f2e56
+  Application name:  bin/redist_yz
+  Error message:     failed to bind memory
+  Location:          ../../../../../../orte/mca/rtc/hwloc/rtc_hwloc.c:447
+
+--------------------------------------------------------------------------
+[4e47cc6f2e56:03963] MCW rank 0 bound to socket 0[core 0[hwt 0]]: [B./../../../../..]
+[4e47cc6f2e56:03963] MCW rank 1 bound to socket 0[core 0[hwt 1]]: [.B/../../../../..]
+[4e47cc6f2e56:03963] MCW rank 2 bound to socket 0[core 1[hwt 0]]: [../B./../../../..]
+[4e47cc6f2e56:03963] MCW rank 3 bound to socket 0[core 1[hwt 1]]: [../.B/../../../..]
+[4e47cc6f2e56:03963] 3 more processes have sent help message help-orte-odls-default.txt / memory not bound
+[4e47cc6f2e56:03963] Set MCA parameter "orte_base_help_aggregate" to 0 to see all help / error messages
+=== hwthread P=8
+--------------------------------------------------------------------------
+WARNING: Open MPI tried to bind a process but failed.  This is a
+warning only; your job will continue, though performance may
+be degraded.
+
+  Local host:        4e47cc6f2e56
+  Application name:  bin/redist_yz
+  Error message:     failed to bind memory
+  Location:          ../../../../../../orte/mca/rtc/hwloc/rtc_hwloc.c:447
+
+--------------------------------------------------------------------------
+[4e47cc6f2e56:03978] MCW rank 4 bound to socket 0[core 2[hwt 0]]: [../../B./../../..]
+[4e47cc6f2e56:03978] MCW rank 5 bound to socket 0[core 2[hwt 1]]: [../../.B/../../..]
+[4e47cc6f2e56:03978] MCW rank 6 bound to socket 0[core 3[hwt 0]]: [../../../B./../..]
+[4e47cc6f2e56:03978] MCW rank 7 bound to socket 0[core 3[hwt 1]]: [../../../.B/../..]
+[4e47cc6f2e56:03978] MCW rank 0 bound to socket 0[core 0[hwt 0]]: [B./../../../../..]
+[4e47cc6f2e56:03978] MCW rank 1 bound to socket 0[core 0[hwt 1]]: [.B/../../../../..]
+[4e47cc6f2e56:03978] MCW rank 2 bound to socket 0[core 1[hwt 0]]: [../B./../../../..]
+[4e47cc6f2e56:03978] MCW rank 3 bound to socket 0[core 1[hwt 1]]: [../.B/../../../..]
+[4e47cc6f2e56:03978] 7 more processes have sent help message help-orte-odls-default.txt / memory not bound
+[4e47cc6f2e56:03978] Set MCA parameter "orte_base_help_aggregate" to 0 to see all help / error messages

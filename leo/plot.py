@@ -14,6 +14,8 @@ Figures (all use method M1 = Alltoallv unless the figure compares methods):
   scaling.png            speedup against the number of ranks, with the ideal line
   exchange_bandwidth.png exchange time against bytes sent per rank; dashed lines = constant bandwidth
   m1_vs_m2.png           total time of M1 (Alltoallv) and M2 (Isend/Irecv) against N
+  phase_share.png        share of pack / exchange / unpack in the total (overview)
+  m2_vs_m1.png           exchange time of M2 relative to M1, with the spread between jobs
 """
 import glob
 import math
@@ -30,11 +32,12 @@ import pandas as pd
 SURFACE, TEXT, TEXT2, GRID = "#fcfcfb", "#0b0b0b", "#52514e", "#e4e3df"
 BLUE, ORANGE, AQUA = "#2a78d6", "#eb6834", "#1baf7a"
 PHASES = [("pack_us", "pack", BLUE), ("exchange_us", "exchange", ORANGE), ("unpack_us", "unpack", AQUA)]
-CASE_ORDER = ("slab_zx", "block_xpencil")
+CASE_ORDER = ("slab_zx", "pencil_y2z", "block_xpencil", "block_to_zslab")
 # P is ordered, so it gets one hue from light to dark (each step >= 3:1 against the surface).
 # The colour belongs to the value of P, so it stays the same when P = 2 or 8 are added.
 P_COLOUR = {2: "#5895df", 4: "#2873cd", 8: "#1d5496", 16: "#12355e"}
-CASE_NAME = {"slab_zx": "Slab z→x", "block_xpencil": "Block→x-pencil"}
+CASE_NAME = {"slab_zx": "Slab z→x", "block_xpencil": "Block→x-pencil",
+             "pencil_y2z": "Y-pencil → Z-pencil", "block_to_zslab": "Block → Z-slab"}
 
 plt.rcParams.update({
     "figure.facecolor": SURFACE, "axes.facecolor": SURFACE, "savefig.facecolor": SURFACE,
@@ -244,6 +247,118 @@ def fig_m1_vs_m2(runs, path):
            legend=axes[0].get_legend_handles_labels())
 
 
+# ---- Djordje's two overview figures (kept as on main; generalised to all four cases)
+
+def fig_phase_share(runs, path):
+    m1 = runs[runs["method"] == "alltoallv"]
+    if m1.empty:
+        return
+    # Group panels by case family, then P. Slabs+pencils are column decompositions,
+    # blocks are 3D decompositions — keeping them adjacent reads better than alphabetical.
+    case_order = ["slab_zx", "pencil_y2z", "block_xpencil", "block_to_zslab"]
+    panels = sorted(m1.groupby(["case", "P"]).groups,
+                    key=lambda k: (case_order.index(k[0]) if k[0] in case_order else 99, k[1]))
+    ncols = 4
+    nrows = (len(panels) + ncols - 1) // ncols
+    fig, axes_grid = plt.subplots(nrows, ncols,
+                                  figsize=(2.9 * ncols + 0.6, 2.9 * nrows + 1.4),
+                                  sharey=True, squeeze=False)
+    axes = axes_grid.flatten()
+    for ax, (case, P) in zip(axes, panels):
+        d = m1[(m1["case"] == case) & (m1["P"] == P)].sort_values("N")
+        parts = d[[c for c, _, _ in PHASES]]
+        share = 100 * parts.div(parts.sum(axis=1), axis=0)
+        x, bottom = range(len(d)), [0.0] * len(d)
+        for col, name, colour in PHASES:
+            ax.bar(x, share[col], bottom=bottom, width=0.62, color=colour,
+                   edgecolor=SURFACE, linewidth=2, label=name)
+            bottom = [b + s for b, s in zip(bottom, share[col])]
+        ax.set_xticks(list(x), [str(n) for n in d["N"]])
+        ax.set_title(f"{CASE_NAME.get(case, case)}, P = {P}", loc="left")
+        ax.set_xlabel("cube size N")
+        ax.set_ylim(0, 100)
+    # hide empty trailing cells
+    for ax in axes[len(panels):]:
+        ax.set_visible(False)
+    # y-label only on the leftmost column
+    for r in range(nrows):
+        axes[r * ncols].set_ylabel("share of pack + exchange + unpack (%)")
+    # phase labels on the right edge of the last used panel per row
+    for r in range(nrows):
+        last_idx = min((r + 1) * ncols, len(panels)) - 1
+        case, P = panels[last_idx]
+        d = m1[(m1["case"] == case) & (m1["P"] == P)].sort_values("N")
+        parts = d[[c for c, _, _ in PHASES]].iloc[-1]
+        y = 0.0
+        for col, name, _ in PHASES:
+            s = 100 * parts[col] / parts.sum()
+            axes[last_idx].text(len(d) - 0.45, y + s / 2, name, va="center", ha="left",
+                                color=TEXT, clip_on=False)
+            y += s
+    fig.legend(*axes[0].get_legend_handles_labels(), loc="upper right", ncol=3, frameon=False,
+               bbox_to_anchor=(0.99, 1.0))
+    fig.suptitle("Where the time goes (M1: pack + Alltoallv + unpack)", x=0.01, ha="left",
+                 fontweight="bold", fontsize=12)
+    fig.tight_layout(rect=(0, 0, 0.98, 0.94))
+    fig.savefig(path, dpi=200)
+    plt.close(fig)
+
+
+def fig_m2_vs_m1(df, path):
+    """Exchange time of p2p divided by alltoallv, paired inside the same job."""
+    key = ["case", "P", "N", "job"]
+    a = df[df["method"] == "alltoallv"].groupby(key)["exchange_us"].median()
+    b = df[df["method"] == "p2p"].groupby(key)["exchange_us"].median()
+    ratio = (b / a).dropna().rename("ratio").reset_index()
+    if ratio.empty:
+        return
+    g = ratio.groupby(["case", "P", "N"])["ratio"]
+    r = pd.DataFrame({"med": g.median(), "lo": g.min(), "hi": g.max()}).reset_index()
+    case_order = ["slab_zx", "pencil_y2z", "block_xpencil", "block_to_zslab"]
+    cases = [c for c in case_order if c in set(r["case"])]
+    ncols = 2
+    nrows = (len(cases) + ncols - 1) // ncols
+    fig, axes_grid = plt.subplots(nrows, ncols,
+                                  figsize=(4.3 * ncols + 0.6, 3.3 * nrows + 1.0),
+                                  sharey=True, squeeze=False)
+    axes = axes_grid.flatten()
+    for ax, case in zip(axes, cases):
+        ax.axhline(1.0, color=TEXT2, linewidth=1)
+        ps = sorted(set(r[r["case"] == case]["P"]))
+        ends = {P: r[(r["case"] == case) & (r["P"] == P)].sort_values("N")["med"].iloc[-1] for P in ps}
+        close = len(ps) == 2 and abs(ends[ps[0]] - ends[ps[1]]) < 0.4
+        for P, colour in zip(ps, (BLUE, ORANGE)):
+            d = r[(r["case"] == case) & (r["P"] == P)].sort_values("N")
+            dy = 0 if not close else (7 if P == max(ends, key=ends.get) else -7)
+            ax.errorbar(d["N"], d["med"], yerr=[d["med"] - d["lo"], d["hi"] - d["med"]],
+                        color=colour, linewidth=2, marker="o", markersize=7,
+                        markeredgecolor=SURFACE, markeredgewidth=1.5, capsize=3, elinewidth=1,
+                        label=f"P = {P}")
+            ax.annotate(f"P = {P}", (d["N"].iloc[-1], d["med"].iloc[-1]), xytext=(9, dy),
+                        textcoords="offset points", va="center", color=TEXT,
+                        bbox=dict(facecolor=SURFACE, edgecolor="none", pad=1.5))
+        ax.set_xscale("log", base=2)
+        ns = sorted(set(r[r["case"] == case]["N"]))
+        ax.set_xticks(ns, [str(n) for n in ns])
+        ax.minorticks_off()
+        ax.set_xlim(ns[0] / 1.3, ns[-1] * 1.9)
+        ax.set_title(CASE_NAME.get(case, case), loc="left")
+        ax.set_xlabel("cube size N")
+        ax.legend(frameon=False, loc="upper right")
+    for ax in axes[len(cases):]:
+        ax.set_visible(False)
+    axes[0].set_ylabel("exchange time, M2 / M1")
+    if nrows > 1 and len(cases) > ncols:
+        axes[ncols].set_ylabel("exchange time, M2 / M1")
+    fig.suptitle("Isend/Irecv (M2) relative to Alltoallv (M1)", x=0.01, ha="left",
+                 fontweight="bold", fontsize=12)
+    fig.text(0.01, 0.91, "Above 1: Alltoallv is faster. Whiskers: fastest and slowest job.",
+             ha="left", va="top", color=TEXT2, fontsize=9)
+    fig.tight_layout(rect=(0, 0, 1, 0.89))
+    fig.savefig(path, dpi=200)
+    plt.close(fig)
+
+
 # ---------------------------------------------------------------- table
 
 def print_table(runs):
@@ -269,6 +384,8 @@ def main():
     fig_scaling(runs, os.path.join(out_dir, "scaling.png"))
     fig_exchange_bandwidth(runs, os.path.join(out_dir, "exchange_bandwidth.png"))
     fig_m1_vs_m2(runs, os.path.join(out_dir, "m1_vs_m2.png"))
+    fig_phase_share(runs, os.path.join(out_dir, "phase_share.png"))
+    fig_m2_vs_m1(df, os.path.join(out_dir, "m2_vs_m1.png"))
     print_table(runs)
     print(f"\nfigures written to {out_dir}/")
 

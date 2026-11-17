@@ -6,11 +6,11 @@ NVCC ?= nvcc
 GPU_ARCH ?= -gencode arch=compute_61,code=sm_61 -gencode arch=compute_75,code=sm_75 \
             -gencode arch=compute_86,code=sm_86 -gencode arch=compute_86,code=compute_86
 
-redist: redist.c
+redist: redist.c ../common.h
 	$(MPICC) $(CFLAGS) $< -o $@ -lm
 
 # GPU version: the MPI include/link flags come from mpicxx (nvcc does not add them itself)
-redist_gpu: redist_gpu.cu
+redist_gpu: redist_gpu.cu ../common.h
 	$(NVCC) -O3 $(GPU_ARCH) $(shell mpicxx --showme:compile) $< -o $@ $(shell mpicxx --showme:link) -lcudart -lm
 
 clean:
