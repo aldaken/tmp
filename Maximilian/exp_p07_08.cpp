@@ -36,16 +36,8 @@
  *  is set to false for the same reason, though for a bare reshape it is the
  *  box orders that decide.
  *
- * ---------------------------------------------------------------------------
- *  What this measures, and the fairness caveat for the report
- * ---------------------------------------------------------------------------
  *  heFFTe's reshape packs into contiguous staging buffers and then calls one
- *  MPI collective (MPI_Alltoallv by default). Structurally that is M1, not M3:
- *  P07/P08 is therefore "M1 done by a tuned library", and the honest reading
- *  of P05-P08 together is M3-by-hand vs M1-by-library, not "our M3 vs their
- *  M3". plan_options::algorithm selects the collective, so the same geometry
- *  can be run against alltoallv / alltoall / p2p / p2p_plined for a per-method
- *  reference rather than a single number.
+ *  MPI collective (MPI_Alltoallv by default).
  */
 /* The deprecated MPI C++ bindings are not used here and warn under -Wextra. */
 #define OMPI_SKIP_MPICXX  1
