@@ -17,7 +17,12 @@ mkdir -p results/raw
 # btl_vader_single_copy_mechanism none: the default in-node copy path (CMA) is not permitted
 #   on this cluster; every large message then logs "Read -1, expected ..., errno = 1" and
 #   falls back, which distorts the timings.
-MPIRUN_FLAGS=${MPIRUN_FLAGS:-"--oversubscribe --mca btl_vader_single_copy_mechanism none"}
+# Pinning: without it the OS may move ranks between cores and sockets, and consecutive runs differ.
+#   --bind-to core   every rank stays on one core for the whole run
+#   --map-by core    cores are handed out in order: socket 0 first, then socket 1, the same in every sweep
+#   --report-bindings  writes the placement of every rank into the log
+#   If a run has more ranks than cores, mpirun now stops with an error instead of oversubscribing.
+MPIRUN_FLAGS=${MPIRUN_FLAGS:-"--oversubscribe --mca btl_vader_single_copy_mechanism none --bind-to core --map-by core --report-bindings"}
 
 echo "host=$(hostname) cores=$(nproc) job=${SLURM_JOB_ID} date=$(date -Is)"
 echo "cpu=$(lscpu | sed -n 's/^Model name: *//p')"

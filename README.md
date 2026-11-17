@@ -56,6 +56,9 @@ Whatever you ask for, Slurm gives you the cores of your account (check with `sba
 Logs full of `Read -1, expected ..., errno = 1` come from Open MPI's in-node copy path, which is not
 permitted here; `--mca btl_vader_single_copy_mechanism none` is the usual way to turn it off
 (`jobs/run_list.sbatch` sets it).
+Ranks are pinned to cores (`--bind-to core --map-by core`) and the placement of every rank is written
+into the job log (`--report-bindings`), so consecutive runs use the same cores. Other users' jobs can
+still share the machine and its memory bandwidth.
 
 #### Running plan rows (`jobs/submit.sh`)
 `submit.sh` above runs one binary once. `jobs/submit.sh` runs whole rows of the plan: every P and N
