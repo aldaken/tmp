@@ -19,10 +19,12 @@ mkdir -p results/raw
 #   falls back, which distorts the timings.
 # Pinning: without it the OS may move ranks between cores and sockets, and consecutive runs differ.
 #   --bind-to core   every rank stays on one core for the whole run
-#   --map-by core    cores are handed out in order: socket 0 first, then socket 1, the same in every sweep
+#   --map-by socket  ranks are dealt out alternately to the two sockets (P=8: 4+4, P=16: 8+8), so every
+#                    socket carries the same number of ranks. "--map-by core" would fill socket 0 first:
+#                    then 8 ranks share one socket and the block rows were 28-36% slower (memory copies).
 #   --report-bindings  writes the placement of every rank into the log
 #   If a run has more ranks than cores, mpirun now stops with an error instead of oversubscribing.
-MPIRUN_FLAGS=${MPIRUN_FLAGS:-"--oversubscribe --mca btl_vader_single_copy_mechanism none --bind-to core --map-by core --report-bindings"}
+MPIRUN_FLAGS=${MPIRUN_FLAGS:-"--oversubscribe --mca btl_vader_single_copy_mechanism none --bind-to core --map-by socket --report-bindings"}
 
 echo "host=$(hostname) cores=$(nproc) job=${SLURM_JOB_ID} date=$(date -Is)"
 echo "cpu=$(lscpu | sed -n 's/^Model name: *//p')"

@@ -56,8 +56,10 @@ Whatever you ask for, Slurm gives you the cores of your account (check with `sba
 Logs full of `Read -1, expected ..., errno = 1` come from Open MPI's in-node copy path, which is not
 permitted here; `--mca btl_vader_single_copy_mechanism none` is the usual way to turn it off
 (`jobs/run_list.sbatch` sets it).
-Ranks are pinned to cores (`--bind-to core --map-by core`) and the placement of every rank is written
-into the job log (`--report-bindings`), so consecutive runs use the same cores. Other users' jobs can
+Ranks are pinned to cores (`--bind-to core --map-by socket`): they are dealt out alternately to the two
+sockets, so each socket carries the same number of ranks, and the placement of every rank is written into
+the job log (`--report-bindings`). Pinning makes runs repeatable; *where* ranks go changes the speed: with
+`--map-by core` (socket 0 filled first) 8 ranks were 28-36% slower for the block rows. Other users' jobs can
 still share the machine and its memory bandwidth.
 
 #### Running plan rows (`jobs/submit.sh`)
