@@ -13,16 +13,17 @@
  * output belong in test/.
  *
  * ---------------------------------------------------------------------------
- *  Memory layout (row-major, C convention)
+ *  Memory layout (row-major, C convention, x is the fastest axis)
  * ---------------------------------------------------------------------------
- *  source (x-pencil, local [nz_loc][Ny_loc][Nx]):
+ *  source (x-pencil, local [nz_loc][ny_loc][Nx]):
  *      src[ ((z - z0) * ny_loc + (y - y0)) * Nx + x ]
  *
- *  destination (y-pencil), PENCIL_ORDER_KEEP, local [nz_loc][Ny][nx_loc]:
+ *  destination (y-pencil, local [nz_loc][Ny][nx_loc]):
  *      dst[ ((z - z0) * Ny + y) * nx_loc + (x - x0) ]
  *
- *  destination (y-pencil), PENCIL_ORDER_TRANSPOSE, local [nz_loc][nx_loc][Ny]:
- *      dst[ ((z - z0) * nx_loc + (x - x0)) * Ny + y ]
+ *  The global (z,y,x) index order is kept, so x stays the fastest axis on both
+ *  sides and no local transpose is performed. See exp_pencil.h for why that
+ *  matches the M4 reference libraries.
  *
  * ---------------------------------------------------------------------------
  *  What rank (r,c) sends to rank (r,c')
@@ -36,7 +37,8 @@
  *  Worked example to check the datatypes by hand
  * ---------------------------------------------------------------------------
  *  Nx = Ny = Nz = 4, grid 2 x 2, rank (0,0):
- *  nz_loc = ny_loc = nx_loc = 2, z0 = y0 = x0 = 0. Source is [2][2][4].
+ *  nz_loc = ny_loc = nx_loc = 2, z0 = y0 = x0 = 0. Source is [2][2][4],
+ *  destination is [2][4][2].
  *
  *  SEND to (0,1)  (its x-range is {2,3}, so nx_q = 2, x0_q = 2):
  *      the right half of each of the 4 local (z,y) rows; rows are Nx = 4
@@ -44,25 +46,13 @@
  *      whole rows -> vector(count 4, blocklen 2, stride 4), offset 2*8 = 16 B.
  *
  *  RECEIVE from (0,1)  (its y-range is {2,3}, so ny_q = 2, y0_q = 2):
- *    KEEP, destination [2][4][2]:
  *      per z-plane the block is ny_q * nx_loc = 4 CONTIGUOUS doubles (Y_q is a
  *      contiguous y-range and I own all nx_loc columns); planes are
  *      Ny * nx_loc = 8 apart -> vector(2, 4, 8), offset y0_q*nx_loc*8 = 32 B.
- *    TRANSPOSE, destination [2][2][4]:
- *      the incoming stream is ordered (z, y, x) with x innermost, but x is now
- *      the MIDDLE axis of the destination, so consecutive elements land Ny = 4
- *      apart. That cannot be a 2-level vector; see the three-level type below.
- *      Target addresses: {2,6,3,7} for z=0 and {10,14,11,15} for z=1.
  *
- * ---------------------------------------------------------------------------
- *  Why the transpose sits on the RECEIVE side
- * ---------------------------------------------------------------------------
- *  heFFTe applies its reorder "during the unpacking stage of an MPI
- *  communication" (plan_options::use_reorder). Putting it on the receive side
- *  therefore measures the same work at the same place, with the datatype
- *  engine standing in for heFFTe's transpose_packer. The send side stays a
- *  plain 2-level vector in both modes, so the two modes differ in exactly one
- *  thing - which is what makes them comparable.
+ *  Both sides therefore need a derived type. That is the difference to the
+ *  slab experiments, where the receive block was one contiguous run and
+ *  MPI_DOUBLE with a plain count was enough.
  */
 #include "exp_pencil.h"
 
@@ -72,52 +62,23 @@
 #include <stdlib.h>
 #include <string.h>
 
-/*  Grid                                                                     */
-int pencil_grid_square(int P, int *Pr, int *Pc)
-{
-    if (P < 1) return 1;
-    /* sqrt in double then correct by hand: for large P the rounding of
-     * sqrt() must not decide whether 49 becomes 6 or 7. */
-    int s = (int)(sqrt((double)P) + 0.5);
-    while ((long)s * s > (long)P) s--;
-    while ((long)(s + 1) * (s + 1) <= (long)P) s++;
-    if ((long)s * s != (long)P) return 1;
-    *Pr = *Pc = s;
-    return 0;
-}
-
 /* ========================================================================= */
 /*  Geometry                                                                 */
 /* ========================================================================= */
+/* pencil_grid_square() and pencilxy_geometry() are static inline in
+ * exp_pencil.h, because P07/P08 (C++, heFFTe) has to use exactly the same
+ * decomposition. Only the row communicator is created here. */
 
 int pencilxy_init(Pencil *g, MPI_Comm world, long Nx, long Ny, long Nz,
-                  int Pr, int Pc, PencilOrder order, GridMap map)
+                  int Pr, int Pc, GridMap map)
 {
     int world_size = 0, rank = 0;
     MPI_Comm_size(world, &world_size);
     MPI_Comm_rank(world, &rank);
 
-    if (Pr < 1 || Pc < 1 || (long)Pr * (long)Pc != (long)world_size) return 1;
-    if (Nx < 1 || Ny < 1 || Nz < 1) return 1;
-
     memset(g, 0, sizeof *g);
-    g->row  = MPI_COMM_NULL; /* memset(0) is not MPI_COMM_NULL on every MPI */
-    g->P    = world_size;
-    g->Pr   = Pr;
-    g->Pc   = Pc;
-    g->rank = rank;
-    g->Nx   = Nx;
-    g->Ny   = Ny;
-    g->Nz   = Nz;
-    g->order = order;
-    g->map   = map;
-
-    if (map == GRID_ROW_MAJOR) { g->r = rank / Pc; g->c = rank % Pc; }
-    else                       { g->c = rank / Pr; g->r = rank % Pr; }
-
-    block_range(Nz, Pr, g->r, &g->z0, &g->nz_loc); /* z: cut over the rows    */
-    block_range(Ny, Pc, g->c, &g->y0, &g->ny_loc); /* source y: over columns  */
-    block_range(Nx, Pc, g->c, &g->x0, &g->nx_loc); /* dest   x: over columns  */
+    if (pencilxy_geometry(g, world_size, rank, Nx, Ny, Nz, Pr, Pc, map) != 0)
+        return 1;
 
     /* One communicator per grid row. key = c, so the rank inside `row` equals
      * the column index - the plan loop below relies on partner index == column.
@@ -139,7 +100,6 @@ size_t pencilxy_src_elems(const Pencil *g)
 
 size_t pencilxy_dst_elems(const Pencil *g)
 {
-    /* Same count for both orders, only the index arithmetic differs. */
     return (size_t)g->nz_loc * (size_t)g->Ny * (size_t)g->nx_loc;
 }
 
@@ -152,30 +112,24 @@ size_t pencilxy_dst_elems(const Pencil *g)
  * x0_q/nx_q = x-range q owns in the DESTINATION and
  * y0_q/ny_q = y-range q owns in the SOURCE:
  *
- *  SEND to q (identical in both orders - the source layout does not change):
+ *  SEND to q:
  *    type   = vector( count    = nz_loc * ny_loc,  one piece per local (z,y)
  *                     blocklen = nx_q,             q's part of a row
  *                     stride   = Nx )              distance of two rows
  *    count  = 1
  *    offset = x0_q * sizeof(double)
  *
- *  RECEIVE from q, PENCIL_ORDER_KEEP:
+ *  RECEIVE from q:
  *    type   = vector( count    = nz_loc,
  *                     blocklen = ny_q * nx_loc,    contiguous per z-plane
  *                     stride   = Ny * nx_loc )
  *    count  = 1
  *    offset = y0_q * nx_loc * sizeof(double)
  *
- *  RECEIVE from q, PENCIL_ORDER_TRANSPOSE (three levels, innermost first):
- *    col    = vector ( nx_loc, 1, Ny )                 x: nx_loc apart by Ny
- *    plane  = hvector( ny_q,   1, 1 * sizeof(double) ) y: one double apart
- *    type   = hvector( nz_loc, 1, nx_loc*Ny*sizeof(double) )
- *    count  = 1
- *    offset = y0_q * sizeof(double)
- *
- *    hvector (byte stride) is required for the outer two levels: their stride
- *    is SMALLER than the extent of the type they repeat, which MPI_Type_vector
- *    cannot express because its stride counts whole extents.
+ *  Both types are deliberately FLAT: the two axes that are fully covered are
+ *  folded into one count (z and y on the send side) or into the blocklength
+ *  (y and x on the receive side). A nested two-level type would describe the
+ *  same bytes but makes the datatype engine walk an extra level per block.
  *
  *  Type signature: sender (r,c') emits nz_loc * ny_c' * nx_c doubles, receiver
  *  (r,c) expects nz_loc * ny_c' * nx_c, and both walk them as (z, y, x) with x
@@ -194,9 +148,7 @@ int pencilxy_plan_create(const Pencil *g, PencilPlan *pp)
     const size_t src_bytes = pencilxy_src_elems(g) * sizeof(double);
     const size_t dst_bytes = pencilxy_dst_elems(g) * sizeof(double);
     const size_t sdisp_max = (size_t)g->Nx * sizeof(double);
-    const size_t rdisp_max = (g->order == PENCIL_ORDER_TRANSPOSE)
-                           ? (size_t)g->Ny * sizeof(double)
-                           : (size_t)g->Ny * (size_t)g->nx_loc * sizeof(double);
+    const size_t rdisp_max = (size_t)g->Ny * (size_t)g->nx_loc * sizeof(double);
     if (src_bytes > (size_t)INT_MAX || dst_bytes > (size_t)INT_MAX ||
         sdisp_max > (size_t)INT_MAX || rdisp_max > (size_t)INT_MAX)
         return 1;
@@ -236,26 +188,10 @@ int pencilxy_plan_create(const Pencil *g, PencilPlan *pp)
 
         /* ---- receive from q ---- */
         if (g->nz_loc > 0 && ny_q > 0 && g->nx_loc > 0) {
-            if (g->order == PENCIL_ORDER_KEEP) {
-                MPI_Type_vector((int)g->nz_loc,
-                                (int)(ny_q * g->nx_loc),
-                                (int)(g->Ny * g->nx_loc),
-                                MPI_DOUBLE, &pl->recvtypes[q]);
-            } else {
-                MPI_Datatype col = MPI_DATATYPE_NULL, plane = MPI_DATATYPE_NULL;
-                /* x within one (z,y): nx_loc elements, Ny apart */
-                MPI_Type_vector((int)g->nx_loc, 1, (int)g->Ny, MPI_DOUBLE, &col);
-                /* y: ny_q copies of that, one double apart */
-                MPI_Type_create_hvector((int)ny_q, 1,
-                                        (MPI_Aint)sizeof(double), col, &plane);
-                MPI_Type_free(&col);
-                /* z: nz_loc copies of a plane, nx_loc*Ny doubles apart */
-                MPI_Type_create_hvector((int)g->nz_loc, 1,
-                                        (MPI_Aint)((size_t)g->nx_loc *
-                                                   (size_t)g->Ny * sizeof(double)),
-                                        plane, &pl->recvtypes[q]);
-                MPI_Type_free(&plane);
-            }
+            MPI_Type_vector((int)g->nz_loc,
+                            (int)(ny_q * g->nx_loc),
+                            (int)(g->Ny * g->nx_loc),
+                            MPI_DOUBLE, &pl->recvtypes[q]);
             MPI_Type_commit(&pl->recvtypes[q]);
             pl->recvcounts[q]    = 1;
             pp->owns_recvtype[q] = 1;
@@ -263,9 +199,7 @@ int pencilxy_plan_create(const Pencil *g, PencilPlan *pp)
             pl->recvtypes[q]  = MPI_DOUBLE;
             pl->recvcounts[q] = 0;
         }
-        pl->rdispls[q] = (g->order == PENCIL_ORDER_TRANSPOSE)
-                       ? (int)(y0_q * (long)sizeof(double))
-                       : (int)(y0_q * g->nx_loc * (long)sizeof(double));
+        pl->rdispls[q] = (int)(y0_q * g->nx_loc * (long)sizeof(double));
     }
     return 0;
 }
@@ -301,22 +235,13 @@ int main(int argc, char **argv)
 
     long nx = 128, ny = 128, nz = 128;
     int  iters = 10;
-    PencilOrder order = PENCIL_ORDER_TRANSPOSE; /* heFFTe use_reorder = true  */
-    GridMap     map   = GRID_ROW_MAJOR;
+    GridMap map = GRID_ROW_MAJOR;
 
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--shape") && i + 1 < argc &&
             sscanf(argv[++i], "%ldx%ldx%ld", &nx, &ny, &nz) == 3) continue;
         if (!strcmp(argv[i], "--iters") && i + 1 < argc) {
             iters = atoi(argv[++i]); continue;
-        }
-        if (!strcmp(argv[i], "--order") && i + 1 < argc) {
-            const char *v = argv[++i];
-            if      (!strcmp(v, "keep"))      order = PENCIL_ORDER_KEEP;
-            else if (!strcmp(v, "transpose")) order = PENCIL_ORDER_TRANSPOSE;
-            else { if (!rank) fprintf(stderr, "--order keep|transpose\n");
-                   MPI_Finalize(); return 2; }
-            continue;
         }
         if (!strcmp(argv[i], "--grid-map") && i + 1 < argc) {
             const char *v = argv[++i];
@@ -328,7 +253,7 @@ int main(int argc, char **argv)
         }
         if (rank == 0)
             fprintf(stderr, "usage: %s [--shape NXxNYxNZ] [--iters N] "
-                            "[--order keep|transpose] [--grid-map row|col]\n", argv[0]);
+                            "[--grid-map row|col]\n", argv[0]);
         MPI_Finalize();
         return 2;
     }
@@ -347,7 +272,7 @@ int main(int argc, char **argv)
     }
 
     Pencil g;
-    if (pencilxy_init(&g, MPI_COMM_WORLD, nx, ny, nz, Pr, Pc, order, map) != 0) {
+    if (pencilxy_init(&g, MPI_COMM_WORLD, nx, ny, nz, Pr, Pc, map) != 0) {
         if (rank == 0) fprintf(stderr, "[ERROR] pencilxy_init failed\n");
         MPI_Abort(MPI_COMM_WORLD, 1);
     }
@@ -370,9 +295,8 @@ int main(int argc, char **argv)
     MPI_Barrier(MPI_COMM_WORLD);
     if (rank == 0)
         printf("exp_p05_06: pencil x->y, M3 Alltoallw | P=%d, grid %dx%d | %ldx%ldx%ld"
-               " | order=%s grid-map=%s | %d exchanges\n",
+               " | grid-map=%s | %d exchanges\n",
                P, Pr, Pc, nx, ny, nz,
-               order == PENCIL_ORDER_KEEP ? "keep" : "transpose",
                map == GRID_ROW_MAJOR ? "row" : "col", iters);
 
     for (int i = 0; i < iters; i++) pencil_exchange(&plan, src, dst);

@@ -19,43 +19,24 @@
  *  the grid COLUMN index. So only the Pc ranks of one grid row exchange data,
  *  and the collective runs on a row sub-communicator of size Pc = sqrt(P).
  *  Pr independent all-to-alls run concurrently.
+ *
+ * ---------------------------------------------------------------------------
+ *  Destination memory order
+ * ---------------------------------------------------------------------------
+ *  The global (z,y,x) index order is kept: x stays the fastest axis in both
+ *  layouts. A later 1-D FFT along y would therefore run on STRIDED data.
+ *  That is what 2DECOMP&FFT does ("ordinary ijk-ordered 3D arrays") and what
+ *  heFFTe does with plan_options::use_reorder = false, so the M4 reference of
+ *  P07/P08 can be configured to do the same amount of work.
  */
 #ifndef EXP_PENCIL_H
 #define EXP_PENCIL_H
 
+#include <math.h>
 #include <mpi.h>
 #include <stddef.h>
 
 #include "common.h"
-
-/* ========================================================================= */
-/*  Destination memory order                                                 */
-/* ========================================================================= */
-/**
- * The redistribution itself is fixed, but the memory order of the result is a
- * free choice - and the two reference libraries of M4 choose differently, so
- * both are implemented here and selected at run time.
- *
- *   PENCIL_ORDER_KEEP       destination [nz_loc][Ny][nx_loc], x stays fastest.
- *                           The global (z,y,x) index order is kept, so a later
- *                           1-D FFT along y runs on STRIDED data.
- *                           == 2DECOMP&FFT ("ordinary ijk-ordered arrays")
- *                           == heFFTe with plan_options::use_reorder = false
- *
- *   PENCIL_ORDER_TRANSPOSE  destination [nz_loc][nx_loc][Ny], y becomes
- *                           fastest. A later 1-D FFT along y runs on
- *                           CONTIGUOUS data.
- *                           == heFFTe with use_reorder = true, whose box3d
- *                              order {1,0,2} is exactly this layout
- *
- * Both carry the same number of elements, so only the index arithmetic and the
- * receive datatype differ. The send side is identical in both modes, because
- * it only depends on the (unchanged) source layout.
- */
-typedef enum {
-    PENCIL_ORDER_KEEP = 0,
-    PENCIL_ORDER_TRANSPOSE
-} PencilOrder;
 
 /* ========================================================================= */
 /*  Mapping of world ranks onto the grid                                     */
@@ -88,8 +69,7 @@ typedef enum {
  *   y        block_range(Ny, Pc, c)         whole axis
  *   x        whole axis                     block_range(Nx, Pc, c)
  *
- *   local    [nz_loc][ny_loc][Nx]           [nz_loc][Ny][nx_loc]  (KEEP)
- *                                           [nz_loc][nx_loc][Ny]  (TRANSPOSE)
+ *   local    [nz_loc][ny_loc][Nx]           [nz_loc][Ny][nx_loc]
  */
 typedef struct {
     int  P, Pr, Pc;        /* world size, grid rows, grid columns              */
@@ -99,8 +79,7 @@ typedef struct {
     long y0, ny_loc;       /* SOURCE: y-range, cut over Pc                     */
     long x0, nx_loc;       /* DESTINATION: x-range, cut over Pc                */
     MPI_Comm row;          /* the Pc ranks sharing r; rank in row == c         */
-    PencilOrder order;
-    GridMap     map;
+    GridMap  map;
 } Pencil;
 
 /* ========================================================================= */
@@ -124,15 +103,59 @@ typedef struct {
  * Square grid Pr = Pc = sqrt(P). Returns 0 on success, 1 if P is not a perfect
  * square (the pencil family needs 1, 4, 9, 16, 25, ... ranks).
  */
-int pencil_grid_square(int P, int *Pr, int *Pc);
+static inline int pencil_grid_square(int P, int *Pr, int *Pc)
+{
+    if (P < 1) return 1;
+    /* sqrt in double then correct by hand: for large P the rounding of
+     * sqrt() must not decide whether 49 becomes 6 or 7. */
+    int s = (int)(sqrt((double)P) + 0.5);
+    while ((long)s * s > (long)P) s--;
+    while ((long)(s + 1) * (s + 1) <= (long)P) s++;
+    if ((long)s * s != (long)P) return 1;
+    *Pr = *Pc = s;
+    return 0;
+}
 
 /**
- * Fills every field and creates the row communicator. Returns 0 on success,
- * 1 if Pr*Pc does not match the size of `world` or a tensor axis is < 1.
+ * Fills every geometry field of `g` for ONE rank, without touching g->row.
+ * Returns 0 on success, 1 if Pr*Pc != world_size or an axis is < 1.
+ *
+ * Header-only on purpose: P07/P08 (the M4 library reference) is C++ and must
+ * decompose the tensor EXACTLY as P05/P06 does, otherwise the two methods
+ * would not be measuring the same redistribution. Both call this.
+ */
+static inline int pencilxy_geometry(Pencil *g, int world_size, int rank,
+                                    long Nx, long Ny, long Nz,
+                                    int Pr, int Pc, GridMap map)
+{
+    if (Pr < 1 || Pc < 1 || (long)Pr * (long)Pc != (long)world_size) return 1;
+    if (Nx < 1 || Ny < 1 || Nz < 1) return 1;
+
+    g->P    = world_size;
+    g->Pr   = Pr;
+    g->Pc   = Pc;
+    g->rank = rank;
+    g->Nx   = Nx;
+    g->Ny   = Ny;
+    g->Nz   = Nz;
+    g->map  = map;
+    g->row  = MPI_COMM_NULL;
+
+    if (map == GRID_ROW_MAJOR) { g->r = rank / Pc; g->c = rank % Pc; }
+    else                       { g->c = rank / Pr; g->r = rank % Pr; }
+
+    block_range(Nz, Pr, g->r, &g->z0, &g->nz_loc); /* z: cut over the rows    */
+    block_range(Ny, Pc, g->c, &g->y0, &g->ny_loc); /* source y: over columns  */
+    block_range(Nx, Pc, g->c, &g->x0, &g->nx_loc); /* dest   x: over columns  */
+    return 0;
+}
+
+/**
+ * pencilxy_geometry() for this rank, plus the row communicator.
  * On success pencilxy_free() must be called to release the communicator.
  */
 int pencilxy_init(Pencil *g, MPI_Comm world, long Nx, long Ny, long Nz,
-                  int Pr, int Pc, PencilOrder order, GridMap map);
+                  int Pr, int Pc, GridMap map);
 
 /** Frees the row communicator (plan_destroy does NOT do this). */
 void pencilxy_free(Pencil *g);
