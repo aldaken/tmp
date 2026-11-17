@@ -5,6 +5,7 @@
 #   jobs/submit.sh leo              submit a group of rows (see ROW_GROUPS)
 #   DRY=1 jobs/submit.sh leo        show what would run, submit nothing
 #   NS="64 128" jobs/submit.sh S07  only some sizes
+#   PS="2 8" jobs/submit.sh S07 S09  only some rank counts (to add P values to a finished sweep)
 #   NODE=studgpu-node06 jobs/submit.sh leo   always the same machine
 #
 # What the cluster allows (measured November 2026):
@@ -22,6 +23,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 NS=${NS:-"64 128 256 512 1024"}
+PS=${PS:-}                 # e.g. PS="2 8": only these P values (those a row does not list are skipped)
 TIME_SMALL=${TIME_SMALL:-02:00:00}
 TIME_BIG=${TIME_BIG:-04:00:00}
 BYTES_PER_ELEM=${BYTES_PER_ELEM:-16}     # complex double, as in the Sweep sheet
@@ -33,8 +35,8 @@ NODE=${NODE:-}             # e.g. studgpu-node06: always use this machine (same 
 LEO_ARGS="-N {N} --id {ROW} --placement 1node --csv {CSV} --raw {RAW}"
 ROWS="
 # row | P list | binary     | arguments
-S07   | 4,16   | leo/redist | --case slab_zx --method alltoallv ${LEO_ARGS}
-S09   | 4,16   | leo/redist | --case slab_zx --method p2p ${LEO_ARGS}
+S07   | 2,4,8,16 | leo/redist | --case slab_zx --method alltoallv ${LEO_ARGS}
+S09   | 2,4,8,16 | leo/redist | --case slab_zx --method p2p ${LEO_ARGS}
 B01   | 8,16   | leo/redist | --case block_xpencil --method alltoallv ${LEO_ARGS}
 B03   | 8,16   | leo/redist | --case block_xpencil --method p2p ${LEO_ARGS}
 # Example for another binary (uncomment and adapt):
@@ -73,6 +75,7 @@ for id in "${want[@]}"; do
     row=$(trim "${row}"); plist=$(trim "${plist}"); bin=$(trim "${bin}"); args=$(trim "${args}")
     [[ -x ${bin} || -n ${DRY:-} ]] || { echo "skip ${row}: ${bin} is not built"; continue; }
     for P in ${plist//,/ }; do
+        [[ -z ${PS} || " ${PS} " == *" ${P} "* ]] || continue
         for N in ${NS}; do
             # Memory: input, output, send and receive buffer, each one full tensor in total.
             mem_gb=$(( 4 * BYTES_PER_ELEM * N * N * N / 1073741824 ))
