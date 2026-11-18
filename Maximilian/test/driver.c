@@ -4,18 +4,21 @@
  *   --mode check   exchange once, compare every destination element with its
  *                  reference value; prints "[check] ok" or "[check] FAIL".
  *   --mode bench   the same check first (a wrong exchange is never timed),
- *                  then warm-up + `reps` timed exchanges; rank 0 appends ONE
- *                  CSV row. Nothing is printed on success.
+ *                  then --warmup untimed and --iters timed exchanges. Rank 0
+ *                  appends one row to --csv and one row per iteration to --raw,
+ *                  both in the project format of ../common.h (emit_csv,
+ *                  finalize_timing).
  *
  * Measurement (identical for all experiments):
  *   - source filled and destination poisoned before anything is timed, so all
  *     pages are touched (first touch) by the rank that owns them
  *   - optional cache flush (outside the timing), then MPI_Barrier on the WORLD,
  *     then MPI_Wtime around one exchange
- *   - per repetition the time of the SLOWEST rank counts (an exchange is done
- *     when the last rank is done); over the repetitions min, lower quartile,
- *     median, upper quartile, max are stored
- *   - plan/datatype setup is timed separately and is not part of the exchange
+ *   - per iteration the SLOWEST rank counts; over the iterations the median
+ *     and its 95 % confidence interval (median_ci, Hoefler & Belli 2015)
+ *   - M3 and heFFTe have no separate pack/unpack phase visible to the caller:
+ *     pack_us = unpack_us = 0, exchange_us = total_us = the whole call
+ *   - plan/datatype setup is not timed
  *
  * Exit code: 0 ok or skipped, 1 check failed, 2 bad arguments.
  */
@@ -24,6 +27,7 @@
 #include <string.h>
 
 #include "test_helpers.h"
+#include "../../common.h" /* project-wide: parse_input, median_ci, finalize_timing, emit_csv */
 
 static volatile double g_sink; /* keeps the flush loop from being optimised away */
 
@@ -41,49 +45,52 @@ int main(int argc, char **argv)
     MPI_Comm_size(MPI_COMM_WORLD, &P);
     const ExpOps *ops = &EXP_OPS;
 
+    struct RunConfig rc = parse_input(argc, argv); /* -N --iters --warmup --id --csv --raw --placement */
     TestConfig cfg;
-    const int pr = tcfg_parse(&cfg, argc, argv, rank);
-    if (pr != 0) { MPI_Finalize(); return pr > 0 ? 0 : 2; }
+    if (rc.help) {
+        if (rank == 0) tcfg_usage(argv[0]);
+        MPI_Finalize();
+        return 0;
+    }
+    if (tcfg_parse(&cfg, argc, argv, rank) != 0 || rc.iterations < 1 || rc.warmup < 0) {
+        MPI_Finalize();
+        return 2;
+    }
 
     /* ---- placement guards: a wrong placement is a silent measurement error */
     if (cfg.expect_procs > 0 && P != cfg.expect_procs)
         test_fatal("expected %d ranks in one MPI world, got %d (mpicc and mpirun "
                    "from different MPI installations?)", cfg.expect_procs, P);
-    const int nodes = count_nodes(MPI_COMM_WORLD);
-    if (cfg.expect_nodes > 0 && nodes != cfg.expect_nodes)
+    const int nodes = count_nodes(MPI_COMM_WORLD); /* valid on rank 0 only */
+    if (rank == 0 && cfg.expect_nodes > 0 && nodes != cfg.expect_nodes)
         test_fatal("expected %d node(s), the ranks span %d - check hostfile / allocation",
                    cfg.expect_nodes, nodes);
 
-    /* ---- setup (timed separately) ---------------------------------------- */
+    /* ---- setup ------------------------------------------------------------ */
     ExpCtx ctx;
     memset(&ctx, 0, sizeof ctx);
     ctx.cfg = &cfg;
     ctx.P = P;
     ctx.rank = rank;
 
-    MPI_Barrier(MPI_COMM_WORLD);
-    const double ts0 = MPI_Wtime();
-    int rc = ops->setup(&ctx), rc_any = 0;
-    const double ts_local = MPI_Wtime() - ts0;
-    MPI_Allreduce(&rc, &rc_any, 1, MPI_INT, MPI_MAX, MPI_COMM_WORLD);
+    int rc_setup = ops->setup(&ctx), rc_any = 0;
+    MPI_Allreduce(&rc_setup, &rc_any, 1, MPI_INT, MPI_MAX, MPI_COMM_WORLD);
     if (rc_any != 0) {
         if (rank == 0)
-            printf("[skip] %s %ldx%ldx%ld P=%d: %s\n", ops->family, cfg.nx, cfg.ny, cfg.nz, P,
-                   rc_any == 1 ? "a local buffer exceeds 2 GiB (int offsets of MPI_Alltoallw)"
-                               : "no pencil grid of this kind for this P");
+            printf("[skip] %s %ldx%ldx%ld P=%d: %s\n", ops->case_name, cfg.nx, cfg.ny, cfg.nz, P,
+                   rc_any == 2 ? "no pencil grid of this kind for this P"
+                   : ctx.skip_reason ? ctx.skip_reason : "plan rejected on another rank");
         ops->teardown(&ctx);
         MPI_Finalize();
         return 0;
     }
-    double t_setup = 0.0;
-    MPI_Reduce(&ts_local, &t_setup, 1, MPI_DOUBLE, MPI_MAX, 0, MPI_COMM_WORLD);
 
     double *src = slab_alloc(ctx.src_elems * sizeof(double));
     double *dst = slab_alloc(ctx.dst_elems * sizeof(double));
     ops->fill_src(&ctx, src);
     for (size_t i = 0; i < ctx.dst_elems; i++) dst[i] = -1.0; /* poison */
 
-    /* ---- correctness (both modes) ---------------------------------------- */
+    /* ---- correctness (both modes) ------------------------------------------ */
     ops->exchange(&ctx, src, dst);
     long wrong = ops->verify_dst(&ctx, dst), wrong_all = 0;
     MPI_Allreduce(&wrong, &wrong_all, 1, MPI_LONG, MPI_SUM, MPI_COMM_WORLD);
@@ -95,13 +102,12 @@ int main(int argc, char **argv)
         }
     } else if (wrong_all) {
         if (rank == 0)
-            fprintf(stderr, "[bench] %s %ldx%ldx%ld P=%d: exchange is WRONG (%ld elements), "
-                    "nothing recorded\n", ops->family, cfg.nx, cfg.ny, cfg.nz, P, wrong_all);
+            fprintf(stderr, "[bench] %s N=%ld P=%d: exchange is WRONG (%ld elements), "
+                    "nothing recorded\n", ops->case_name, cfg.nx, P, wrong_all);
     } else {
-        /* ---- bench ----------------------------------------------------- */
-        char cpus[4096] = "";
-        const char *pin = pinning_check(MPI_COMM_WORLD, cpus, sizeof cpus);
-        const int rpn = max_ranks_per_node(MPI_COMM_WORLD);
+        /* ---- bench ----------------------------------------------------------- */
+        char pin[256] = "";
+        pinning_check(MPI_COMM_WORLD, pin, sizeof pin);
 
         double *fbuf = NULL;
         size_t fn = 0;
@@ -111,32 +117,42 @@ int main(int argc, char **argv)
             memset(fbuf, 0, fn * sizeof(double));
         }
 
-        for (int i = 0; i < cfg.warmup; i++) ops->exchange(&ctx, src, dst);
+        for (int i = 0; i < rc.warmup; i++) ops->exchange(&ctx, src, dst);
 
-        double *t_loc = xmalloc((size_t)cfg.reps * sizeof(double));
-        for (int i = 0; i < cfg.reps; i++) {
+        const int it_n = rc.iterations;
+        double *t_zero = calloc((size_t)it_n, sizeof(double)); /* pack, unpack */
+        double *t_ex   = xmalloc((size_t)it_n * sizeof(double));
+        if (!t_zero) test_fatal("calloc failed");
+        for (int i = 0; i < it_n; i++) {
             if (fbuf) flush_cache(fbuf, fn);
             MPI_Barrier(MPI_COMM_WORLD);
             const double t0 = MPI_Wtime();
             ops->exchange(&ctx, src, dst);
-            t_loc[i] = MPI_Wtime() - t0;
+            t_ex[i] = (MPI_Wtime() - t0) * 1e6; /* microseconds, as in ../common.h */
         }
 
-        double *t_max = (rank == 0) ? xmalloc((size_t)cfg.reps * sizeof(double)) : NULL;
-        MPI_Reduce(t_loc, t_max, cfg.reps, MPI_DOUBLE, MPI_MAX, 0, MPI_COMM_WORLD);
-        double moved = ops->moved_bytes(&ctx), moved_all = 0.0;
-        MPI_Reduce(&moved, &moved_all, 1, MPI_DOUBLE, MPI_SUM, 0, MPI_COMM_WORLD);
+        /* id / case / method / placement as the project CSV expects them */
+        char method[64], placement[320], from[64], to[64];
+        if (ops->is_heffte) snprintf(method, sizeof method, "heffte_%s", heffte_algorithm_name(cfg.algorithm));
+        else                snprintf(method, sizeof method, "alltoallw");
+        ops->grids(&ctx, from, to, sizeof from);
+        snprintf(placement, sizeof placement, "%s%s%s",
+                 rc.placement && rc.placement[0] ? rc.placement : "", pin[0] ? ":" : "", pin);
 
-        if (rank == 0) {
-            BenchRow row = {
-                .P = P, .nodes = nodes, .ranks_per_node = rpn, .Pr = ctx.Pr, .Pc = ctx.Pc,
-                .pinning = pin, .cpus = cpus, .moved_bytes = moved_all, .setup_s = t_setup,
-                .t = summary_compute(t_max, cfg.reps),
-            };
-            csv_append(&cfg, ops, &row);
-        }
-        free(t_max);
-        free(t_loc);
+        const double *t[4] = { t_zero, t_ex, t_zero, t_ex }; /* pack, exchange, unpack, total */
+        double med[4], lo[4], hi[4];
+        finalize_timing(&rc, ops->case_name, method, P, cfg.nx, t, MPI_COMM_WORLD, med, lo, hi);
+
+        long bytes = ops->bytes_sent(&ctx), msgs = ops->msgs_sent(&ctx), max_bytes = 0, max_msgs = 0;
+        MPI_Reduce(&bytes, &max_bytes, 1, MPI_LONG, MPI_MAX, 0, MPI_COMM_WORLD);
+        MPI_Reduce(&msgs, &max_msgs, 1, MPI_LONG, MPI_MAX, 0, MPI_COMM_WORLD);
+
+        if (rank == 0)
+            emit_csv(&rc, ops->case_name, method, P, cfg.nx, from, to, placement, nodes,
+                     med, lo, hi, max_bytes, max_msgs, true);
+
+        free(t_zero);
+        free(t_ex);
         free(fbuf);
     }
 

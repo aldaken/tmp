@@ -12,8 +12,9 @@
 #   P08                                              NODES
 #
 #   make                 build the test binaries (heFFTe ones only with HEFFTE=...)
-#   make S05 ... P08     run ONE experiment: SHAPES x PROCS, one CSV row per run
-#                        in $(RESULTS)/<ID>.csv
+#   make S05 ... P08     run ONE experiment: SIZES x PROCS. Per run one row in
+#                        $(RESULTS)/<ID>.csv and one row per iteration in
+#                        $(RESULTS)/<ID>_raw.csv (format of ../common.h)
 #   make bench           all single-node experiments  (S05 S11 P05 [P07])
 #   make bench-multi     all multi-node experiments   (S06 S12 P06 [P08])
 #   make check           correctness: TEST_P x TEST_SHAPES for every family in EXP
@@ -34,15 +35,16 @@ HEFFTE     ?=
 HEFFTE_LIB ?= $(HEFFTE)/lib
 
 # ---- What to run -------------------------------------------------------------
-SIZES    ?= 64 128 256 512 1024
-SHAPES   ?= $(foreach n,$(SIZES),$(n)x$(n)x$(n))
-# Process counts: powers of two. Runs with more ranks per node than physical
-# cores are skipped, so the list may go beyond the machine.
-PROCS    ?= 2 4 8 16 32 64
+# Cube edge lengths N (tensor N x N x N of double).
+SIZES    ?= 16 32 64 128 256 512
+# Process counts. A P that cannot be split evenly over the sockets of a node,
+# or needs more ranks per socket than it has cores, is skipped.
+PROCS    ?= 2 4 8 16
 # Nodes of the multi-node experiments S06 S12 P06 P08.
 NODES    ?= 2
-REPS     ?= 20
-WARMUP   ?= 3
+# Timed and untimed exchanges per run (--iters / --warmup of ../common.h).
+ITERS    ?= $(or $(REPS),50)
+WARMUP   ?= 10
 FLUSH_MB ?= 0
 # Pencil grid for P: wide (Pr <= Pc, P=8 -> 2x4), tall (4x2), square (only P = k^2).
 PGRID    ?= wide
@@ -57,7 +59,7 @@ override RUN_ID := $(RUN_ID)
 
 # check: families, process counts, awkward shapes (not divisible, empty ranks)
 EXP         ?= zy zx pencil $(if $(HEFFTE),heffte)
-TEST_P      ?= 2 4 8
+TEST_P      ?= 2 4 8 16
 TEST_SHAPES ?= 16x12x10 7x5x9 8x8x2 1x13x13 33x17x5
 
 # ---- How processes are started -------------------------------------------------
@@ -66,12 +68,16 @@ HOSTFILE       ?=
 # Replaces the automatic mpirun binding flags (MPICH, Intel MPI, ...).
 MPI_FLAGS      ?=
 # Physical cores per node (all nodes assumed identical); detected on this node.
-CORES_PER_NODE ?= $(shell lscpu -p=CORE,SOCKET 2>/dev/null | grep -v '^\#' | sort -u | wc -l)
+# Counted as distinct hardware-thread sibling sets: core_id alone is not unique
+# on heterogeneous CPUs (GB10 reports CORE 0 twice).
+CORES_PER_NODE ?= $(shell cat /sys/devices/system/cpu/cpu[0-9]*/topology/thread_siblings_list 2>/dev/null | sort -u | wc -l)
+# Sockets per node; the ranks of a node are split evenly over them.
+SOCKETS        ?= $(shell cat /sys/devices/system/cpu/cpu[0-9]*/topology/physical_package_id 2>/dev/null | sort -u | wc -l)
 ALLOW_OVERSUB  ?= 0
 MEM_CHECK      ?= 1
 
-export MPIRUN LAUNCHER HOSTFILE MPI_FLAGS CORES_PER_NODE ALLOW_OVERSUB MEM_CHECK
-export SHAPES PROCS REPS WARMUP FLUSH_MB RESULTS RUN_ID TEST_P TEST_SHAPES
+export MPIRUN LAUNCHER HOSTFILE MPI_FLAGS CORES_PER_NODE SOCKETS ALLOW_OVERSUB MEM_CHECK
+export SIZES PROCS ITERS WARMUP FLUSH_MB RESULTS TEST_P TEST_SHAPES
 
 # ---- Build ---------------------------------------------------------------------
 SHELL         := /bin/bash
@@ -81,7 +87,8 @@ SHELL         := /bin/bash
 .PHONY: all cores check bench bench-multi env clean clean-results help \
         S05 S06 S11 S12 P05 P06 P07 P08
 
-HEADERS   := $(wildcard *.h) $(wildcard test/*.h)
+# ../common.h = the project-wide header (CSV format, median + CI) one level up
+HEADERS   := $(wildcard *.h) $(wildcard test/*.h) ../common.h
 TEST_COMMON := test/driver.c test/test_helpers.c common.c
 BIN_C     := bin/test_slab_zy bin/test_slab_zx bin/test_pencil_m3
 BIN_H     := bin/test_pencil_heffte
@@ -179,7 +186,7 @@ env:
 	[ -e $$f ] && exit 0
 	{ echo "run_id $(RUN_ID)"; date; hostname
 	  lscpu 2>/dev/null | grep -E 'Model name|Socket|Core|Thread|NUMA node\(s\)|L3' || true
-	  echo "cores_per_node $(CORES_PER_NODE)  launcher $(LAUNCHER)  hostfile $(HOSTFILE)"
+	  echo "cores_per_node $(CORES_PER_NODE)  sockets $(SOCKETS)  launcher $(LAUNCHER)  hostfile $(HOSTFILE)"
 	  $(MPIRUN) --version 2>&1 | head -1 || true
 	  $(MPICC) -show 2>&1 | head -1 || true
 	  cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_governor 2>/dev/null || true
@@ -209,13 +216,13 @@ clean-results:
 	rm -rf $(RESULTS)
 
 help:
-	@echo "Experiments (one CSV row per run in $(RESULTS)/<ID>.csv):"
+	@echo "Experiments (per run one row in $(RESULTS)/<ID>.csv, per iteration one in <ID>_raw.csv):"
 	@echo "  S05/S06 slab z->y   S11/S12 slab z->x   P05/P06 pencil x->y M3   P07/P08 pencil x->y heFFTe"
 	@echo "  odd ID = 1 node, even ID = NODES nodes;  make bench | make bench-multi = all of one kind"
 	@echo "  make check [EXP=\"zy zx pencil heffte\"]   correctness"
 	@echo ""
 	@echo "  SIZES=\"$(SIZES)\"   PROCS=\"$(PROCS)\"   NODES=$(NODES)"
-	@echo "  REPS=$(REPS) WARMUP=$(WARMUP) FLUSH_MB=$(FLUSH_MB)   PGRID=$(PGRID) GRID_MAP=$(GRID_MAP) HEFFTE_ALGO=\"$(HEFFTE_ALGO)\""
+	@echo "  ITERS=$(ITERS) WARMUP=$(WARMUP) FLUSH_MB=$(FLUSH_MB)   PGRID=$(PGRID) GRID_MAP=$(GRID_MAP) HEFFTE_ALGO=\"$(HEFFTE_ALGO)\""
 	@echo "  RESULTS=$(RESULTS)   HEFFTE=$(HEFFTE)   TEST_P=\"$(TEST_P)\""
 	@echo "  LAUNCHER=$(LAUNCHER) HOSTFILE=$(HOSTFILE) MPI_FLAGS=$(MPI_FLAGS)"
-	@echo "  CORES_PER_NODE=$(CORES_PER_NODE) ALLOW_OVERSUB=$(ALLOW_OVERSUB) MEM_CHECK=$(MEM_CHECK)"
+	@echo "  CORES_PER_NODE=$(CORES_PER_NODE) SOCKETS=$(SOCKETS) ALLOW_OVERSUB=$(ALLOW_OVERSUB) MEM_CHECK=$(MEM_CHECK)"
