@@ -10,7 +10,6 @@
 #   MAP_BY=compact jobs/submit.sh leo   rank placement: halves (default: first half of the ranks on socket 0,
 #       second half on socket 1), scatter (alternate) or compact (socket 0 first); the CSV placement
 #       column says which ("1node-halves", ...)
-#   CONSTRAINT=2080ti jobs/submit.sh leo   other node type (default 1080ti: all jobs on the same CPUs)
 #
 # What the cluster allows (measured November 2026):
 #   - 1 node per job on every partition: the plan's "Several nodes" rows cannot run here.
@@ -31,12 +30,13 @@ PS=${PS:-}                 # e.g. PS="2 8": only these P values (those a row doe
 OUT=${OUT:-results}        # folder for <row>.csv and raw/<row>.csv
 MAP_BY=${MAP_BY:-halves}; export MAP_BY   # rank placement over the two sockets: halves, scatter, compact
 PLACEMENT=${PLACEMENT:-1node-${MAP_BY}}   # written into the CSV; follows MAP_BY (see run_list.sbatch)
-CONSTRAINT=${CONSTRAINT:-1080ti}          # GPU/node type: same CPUs for every job (1080ti nodes: Xeon E5-2630 v4)
 TIME_SMALL=${TIME_SMALL:-02:00:00}
 TIME_BIG=${TIME_BIG:-04:00:00}
 BYTES_PER_ELEM=${BYTES_PER_ELEM:-16}     # complex double, as in the Sweep sheet
 ONE_JOB=${ONE_JOB:-1}      # 1: put all runs in the 16-core job, so they share one machine
-NODE=${NODE:-}             # e.g. studgpu-node06: always use this machine (same CPU for every sweep)
+NODE=${NODE:-}             # --nodelist: the cluster IGNORES it (asked for node02, got node10), so leave it empty
+                           # Do not use --constraint either: the cluster then allocates only 8 CPUs instead of 16.
+                           # dphpc_4gpu jobs run on 1080ti nodes anyway (Xeon E5-2630 v4); the host is in the CSV.
 
 # Block rows: leo/redist picks the grids itself. P=8: 2x2x2 blocks -> 4x2 x-pencils,
 # P=16: 2x2x4 blocks -> 4x4 x-pencils.
@@ -120,7 +120,6 @@ submit() {   # tier, run list, sbatch options...
 # default everything runs in the 16-core job. ONE_JOB=0 moves small runs to the dphpc account.
 if [[ ${ONE_JOB} == 1 ]]; then big="${small}${big}"; small=""; fi
 node_opt=(); [[ -n ${NODE} ]] && node_opt=(--nodelist="${NODE}")
-[[ -n ${CONSTRAINT} ]] && node_opt+=(--constraint="${CONSTRAINT}")
 
 submit small "${small}" --account=dphpc --ntasks=4 --time="${TIME_SMALL}" "${node_opt[@]}"
 submit big   "${big}"   --account=dphpc_4gpu --gpus=4 --ntasks=16 --time="${TIME_BIG}" "${node_opt[@]}"
