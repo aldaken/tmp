@@ -46,7 +46,7 @@ static void usage(const char *prog)
 {
     printf("usage: mpirun -n P %s --mode check|bench [options]\n"
            "  --shape NXxNYxNZ        global tensor (x fastest)      default 64x64x64\n"
-           "  --reps N / --warmup N   bench repetitions / warm-ups   default 50 / 10\n"
+           "  --reps N / --warmup N   bench repetitions / warm-ups   default 20 / 3\n"
            "  --flush-mb N            write N MiB before each rep    default 0\n"
            "  --expect-procs N        abort unless the world has N ranks\n"
            "  --expect-nodes N        abort unless the ranks span N nodes\n"
@@ -226,19 +226,25 @@ int max_ranks_per_node(MPI_Comm comm)
     return mx;
 }
 
-/* Physical core of a logical CPU as package * 2^20 + core_id; falls back to
- * the CPU number itself if sysfs has no topology (then every CPU = a core). */
+/* Physical core of a logical CPU, identified by the lowest CPU number among
+ * its hardware threads (sysfs core_cpus_list / thread_siblings_list). core_id
+ * alone is NOT unique: on heterogeneous chips (e.g. GB10: Cortex-X925 +
+ * Cortex-A725) two different cores can report the same core_id. Falls back to
+ * the CPU number itself (= every CPU is a core) if sysfs has no topology. */
 static long core_of_cpu(int cpu)
 {
-    char path[128];
-    long pkg = 0, core = -1;
-    FILE *f;
-    snprintf(path, sizeof path, "/sys/devices/system/cpu/cpu%d/topology/core_id", cpu);
-    if ((f = fopen(path, "r"))) { if (fscanf(f, "%ld", &core) != 1) core = -1; fclose(f); }
-    snprintf(path, sizeof path, "/sys/devices/system/cpu/cpu%d/topology/physical_package_id", cpu);
-    if ((f = fopen(path, "r"))) { if (fscanf(f, "%ld", &pkg) != 1) pkg = 0; fclose(f); }
-    if (core < 0) return cpu;
-    return pkg * (1L << 20) + core;
+    static const char *const names[] = { "core_cpus_list", "thread_siblings_list" };
+    for (int k = 0; k < 2; k++) {
+        char path[128];
+        long first = -1;
+        snprintf(path, sizeof path, "/sys/devices/system/cpu/cpu%d/topology/%s", cpu, names[k]);
+        FILE *f = fopen(path, "r");
+        if (!f) continue;
+        if (fscanf(f, "%ld", &first) != 1) first = -1;
+        fclose(f);
+        if (first >= 0) return first;
+    }
+    return cpu;
 }
 
 const char *pinning_check(MPI_Comm comm, char *cpus, size_t cpus_len)

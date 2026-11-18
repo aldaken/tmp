@@ -66,7 +66,9 @@ HOSTFILE       ?=
 # Replaces the automatic mpirun binding flags (MPICH, Intel MPI, ...).
 MPI_FLAGS      ?=
 # Physical cores per node (all nodes assumed identical); detected on this node.
-CORES_PER_NODE ?= $(shell lscpu -p=CORE,SOCKET 2>/dev/null | grep -v '^\#' | sort -u | wc -l)
+# Counted as distinct hardware-thread sibling sets: core_id alone is not unique
+# on heterogeneous CPUs (GB10 reports CORE 0 twice).
+CORES_PER_NODE ?= $(shell cat /sys/devices/system/cpu/cpu[0-9]*/topology/thread_siblings_list 2>/dev/null | sort -u | wc -l)
 ALLOW_OVERSUB  ?= 0
 MEM_CHECK      ?= 1
 
