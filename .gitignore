@@ -50,4 +50,7 @@ djordje/*
 djordje/!**.h
 djordje/!**.c
 djordje/!Makefile
-djordje/!README.md
+djordje/!README.md# placement datasets (results/<placement>/<row>.csv)
+!results/compact/[SB][0-9][0-9].csv
+!results/scatter/*.csv
+!results/halves/[SB][0-9][0-9].csv
