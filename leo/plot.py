@@ -104,12 +104,18 @@ def log2_n_axis(ax, ns):
     ax.set_xlabel("cube size N")
 
 
-def finish(fig, title, subtitle, path, legend=None):
+MEASURE = ("Measured: time of one redistribution of an N³ cube of complex doubles (16 bytes each) on one node; "
+           "slowest rank, median of 50 runs.")
+
+
+def finish(fig, title, subtitle, path, legend=None, top=0.88, bottom=0.0):
+    lines = subtitle.count("\n") + 1
+    top = top - 0.045 * (lines - 1)
     fig.suptitle(title, x=0.01, ha="left", fontweight="bold", fontsize=12)
-    fig.text(0.01, 0.925, subtitle, ha="left", va="top", color=TEXT2, fontsize=9)
+    fig.text(0.01, 0.925, subtitle, ha="left", va="top", color=TEXT2, fontsize=9, linespacing=1.5)
     if legend:
         fig.legend(*legend, loc="upper right", ncol=len(legend[0]), frameon=False, bbox_to_anchor=(0.99, 0.995))
-    fig.tight_layout(rect=(0, 0, 1, 0.88))
+    fig.tight_layout(rect=(0, bottom, 1, top))
     fig.savefig(path, dpi=200)
     plt.close(fig)
 
@@ -133,8 +139,8 @@ def fig_time_per_element(runs, path):
         ax.set_ylim(0, ymax)
         ax.set_title(f"{CASE_NAME[case]}, P = {P}", loc="left")
     axes[0].set_ylabel("time per element (ns)")
-    finish(fig, "Time per element in each phase (M1: pack + Alltoallv + unpack)",
-           "Per rank: N³ / P elements of 16 bytes. Median over jobs.", path,
+    finish(fig, "Time per element in each phase (pack + Alltoallv + unpack)",
+           MEASURE + "\nPer rank: N³ / P elements. Pack and unpack are memory copies, exchange is the MPI call.", path,
            legend=axes[0].get_legend_handles_labels())
 
 
@@ -143,7 +149,7 @@ def fig_scaling(runs, path):
     cases = [c for c in CASE_ORDER if len(set(m1[m1["case"] == c]["P"])) >= 2]
     if not cases:
         return
-    fig, axes = plt.subplots(1, len(cases), figsize=(max(4.6 * len(cases) + 0.8, 8.2), 3.9), squeeze=False)
+    fig, axes = plt.subplots(1, len(cases), figsize=(max(4.6 * len(cases) + 0.8, 11.5), 4.0), squeeze=False)
     axes = list(axes.flat)
     for ax, case in zip(axes, cases):
         d = m1[m1["case"] == case]
@@ -164,11 +170,11 @@ def fig_scaling(runs, path):
         ax.set_yticklabels([f"{2 ** k}×" for k in range(0, int(math.log2(max(ps) / p0)) + 1)])
         ax.minorticks_off()
         ax.set_xlabel("ranks P")
-        ax.set_title(f"{CASE_NAME[case]} (relative to P = {p0})", loc="left")
+        ax.set_title(f"{CASE_NAME[case]}: speedup relative to P = {p0}", loc="left")
     for ax in axes:
         ax.set_ylabel("speedup of the total time")
-    finish(fig, "Strong scaling on one node (M1)",
-           "Same data, more ranks. Below the dashed line the extra ranks are not paying off.", path,
+    finish(fig, "Strong scaling on one node (pack + Alltoallv + unpack)",
+           MEASURE + "\nSame cube, more ranks: speedup of the total time. Below the dashed line the extra ranks are not paying off.", path,
            legend=axes[0].get_legend_handles_labels())
 
 
@@ -176,7 +182,7 @@ def fig_exchange_bandwidth(runs, path):
     cases = [c for c in CASE_ORDER if c in set(runs["case"])]
     if not cases:
         return
-    fig, axes = plt.subplots(1, len(cases), figsize=(max(4.9 * len(cases) + 0.8, 9.0), 4.2), sharey=True, squeeze=False)
+    fig, axes = plt.subplots(1, len(cases), figsize=(max(4.9 * len(cases) + 0.8, 11.5), 4.4), sharey=True, squeeze=False)
     axes = list(axes.flat)
     for ax, case in zip(axes, cases):
         d = runs[(runs["case"] == case) & (runs["bytes"] > 0)]
@@ -217,11 +223,11 @@ def fig_exchange_bandwidth(runs, path):
     handles = [] if len(set(runs["P"])) > 3 else [
         plt.Line2D([], [], marker="o", color=P_COLOUR[int(P)], linestyle="", markersize=7, label=f"P = {P}")
         for P in sorted(set(runs["P"]))]
-    handles += [plt.Line2D([], [], marker="o", color=TEXT2, linestyle="", markersize=6, label="M1 Alltoallv (filled)"),
+    handles += [plt.Line2D([], [], marker="o", color=TEXT2, linestyle="", markersize=6, label="Alltoallv (filled circle)"),
                 plt.Line2D([], [], marker="s", markerfacecolor="none", markeredgecolor=TEXT2, linestyle="",
-                           markersize=9, label="M2 Isend/Irecv (open)")]
+                           markersize=9, label="Isend/Irecv (open square)")]
     finish(fig, "How fast is the exchange?",
-           "Points on a dashed line move data at that speed per rank. Points along one line = bandwidth-bound.",
+           "Exchange phase only: time of the MPI call against the data one rank sends to the other ranks (every size N and every P is one point).\nPoints on a dashed line move data at that speed per rank; points along one line = bandwidth-bound.",
            path, legend=(handles, [h.get_label() for h in handles]))
 
 
@@ -231,7 +237,7 @@ def fig_m1_vs_m2(runs, path):
         return
     fig, axes = grid(len(panels))
     for ax, (case, P) in zip(axes, panels):
-        for method, name, colour in (("alltoallv", "M1 Alltoallv", BLUE), ("p2p", "M2 Isend/Irecv", ORANGE)):
+        for method, name, colour in (("alltoallv", "Alltoallv", BLUE), ("p2p", "Isend/Irecv", ORANGE)):
             d = runs[(runs["case"] == case) & (runs["P"] == P) & (runs["method"] == method)].sort_values("N")
             if d.empty:
                 continue
@@ -244,8 +250,8 @@ def fig_m1_vs_m2(runs, path):
         ax.set_title(f"{CASE_NAME[case]}, P = {P}", loc="left")
         ax.grid(True, axis="both")
     axes[0].set_ylabel("total time (ms)")
-    finish(fig, "Alltoallv (M1) and Isend/Irecv (M2): total time",
-           "Line: median over jobs. Band: fastest to slowest job. On this log scale differences below about 30% do not show.", path,
+    finish(fig, "Alltoallv and Isend/Irecv: total time of one redistribution",
+           MEASURE + "\nLine: median over jobs. Band: fastest to slowest job. On this log scale differences below about 30% do not show.", path,
            legend=axes[0].get_legend_handles_labels())
 
 

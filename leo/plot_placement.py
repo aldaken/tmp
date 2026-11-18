@@ -48,8 +48,16 @@ def medians(d):
     return d.groupby(["id", "method", "P", "N"])[cols].median()
 
 
+ROW_NAME = {"S07": ("Slab z→x", "Alltoallv"), "S09": ("Slab z→x", "Isend/Irecv"),
+            "B01": ("Block→x-pencil", "Alltoallv"), "B03": ("Block→x-pencil", "Isend/Irecv")}
+POLICY_TEXT = {"compact": "compact: socket 0 filled first (P = 4, 8 use one socket only)",
+               "scatter": "scatter: ranks alternate between the two sockets",
+               "halves": "halves: first half of the ranks on socket 0, second half on socket 1"}
+
+
 def label(row, p):
-    return f"{row}\nP = {p}"
+    case, method = ROW_NAME[row]
+    return f"{case}\n{method}\nP = {p}\n({row})"
 
 
 def fig_relative(data, path):
@@ -60,9 +68,9 @@ def fig_relative(data, path):
     if not present or not configs:
         print("placement.png skipped: no pinned dataset found")
         return
-    fig, ax = plt.subplots(figsize=(1.35 * len(configs) + 1.6, 4.3))
+    fig, ax = plt.subplots(figsize=(1.45 * len(configs) + 1.8, 5.4))
     ax.axhline(1.0, color=base.TEXT2, linewidth=1.2, linestyle="--", zorder=1)
-    ax.annotate("unpinned = 1", (1.0, 1.0), xycoords=ax.get_yaxis_transform(), xytext=(-4, 4),
+    ax.annotate("unpinned runs = 1", (1.0, 1.0), xycoords=ax.get_yaxis_transform(), xytext=(-4, 4),
                 textcoords="offset points", ha="right", va="bottom", color=base.TEXT2, fontsize=8)
     width = 0.8 / len(present)
     for k, (name, colour) in enumerate(present):
@@ -78,13 +86,28 @@ def fig_relative(data, path):
         xs, med, lo, hi = map(np.array, (xs, med, lo, hi))
         ax.errorbar(xs, med, yerr=[med - lo, hi - med], fmt="o", color=colour, markersize=8,
                     markeredgecolor=base.SURFACE, markeredgewidth=1.2, capsize=3, elinewidth=1.4, label=name, zorder=3)
-    ax.set_xticks(range(len(configs)), [label(i, p) for i, p in configs])
+    ax.set_xticks(range(len(configs)), [label(i, p) for i, p in configs], fontsize=8.5)
     ax.set_xlim(-0.5, len(configs) - 0.5)
     ax.grid(False, axis="x")
-    ax.set_ylabel("total time / total time unpinned")
-    base.finish(fig, "Where the ranks run changes the speed",
-                "Dot: median over N = 256, 512, 1024. Whisker: lowest to highest N. Below 1 = faster than unpinned.",
-                path, legend=ax.get_legend_handles_labels())
+    # light separators between the four rows, and a header over the slab and the block rows
+    for x in range(1, len(configs)):
+        if configs[x][0] != configs[x - 1][0]:
+            ax.axvline(x - 0.5, color=base.GRID, linewidth=1.0, zorder=0)
+    for case in ("Slab z→x", "Block→x-pencil"):
+        xs = [x for x, (i, _) in enumerate(configs) if ROW_NAME[i][0] == case]
+        if xs:
+            ax.text((min(xs) + max(xs)) / 2, 1.0, case + (" (every rank talks to every rank)" if case.startswith("Slab")
+                    else " (each rank talks to a group of 4)"), transform=ax.get_xaxis_transform(),
+                    ha="center", va="bottom", color=base.TEXT, fontsize=9, fontweight="bold")
+    ax.set_ylabel("time relative to the unpinned runs\n(1 = same, above 1 = slower)")
+    handles = [plt.Line2D([], [], marker="o", color=c, linestyle="", markersize=8, label=POLICY_TEXT[n])
+               for n, c in present]
+    fig.legend(handles=handles, loc="lower left", ncol=1, frameon=False, bbox_to_anchor=(0.01, 0.0), fontsize=9,
+               title="Rank placement (all pinned to cores)", title_fontsize=9, alignment="left")
+    base.finish(fig, "How the rank placement changes the time of one redistribution",
+                base.MEASURE + "\nEach point: total time under that placement divided by the total time of the unpinned runs (first sweep, no pinning).\n"
+                "Dot: median over the sizes N = 256, 512, 1024. Whisker: lowest to highest of those sizes.",
+                path, bottom=0.2)
 
 
 def fig_phases(data, path, n=1024):
@@ -111,11 +134,13 @@ def fig_phases(data, path, n=1024):
             ax.text(x, bottom, f"{d.loc[key, 'total_us'] / 1e3:,.0f}", ha="center", va="bottom",
                     color=base.TEXT, fontsize=8)
         ax.set_xticks(range(len(present)), [nm for nm, _ in present], rotation=20)
-        ax.set_title(f"{i}, P = {p}, N = {n}", loc="left")
+        ax.set_xlabel("rank placement")
+        ax.set_title(f"{ROW_NAME[i][0]}, {ROW_NAME[i][1]}\nP = {p}, N = {n} ({i})", loc="left")
         ax.set_ylim(0, ax.get_ylim()[1] * 1.08)
     axes.flat[0].set_ylabel("time (ms)")
     base.finish(fig, "Which phase changes with the placement?",
-                "N = 1024, median over jobs. Bars: slowest rank per phase, so they sum to slightly more than the total (on top, ms).",
+                base.MEASURE + "\nBars: time of each phase in ms (pack and unpack are memory copies, exchange is the MPI call), N = 1024.\n"
+                "The slowest rank per phase is used, so the bars add up to slightly more than the total (number on top).",
                 path, legend=axes.flat[0].get_legend_handles_labels())
 
 
