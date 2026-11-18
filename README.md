@@ -95,6 +95,11 @@ mpirun --oversubscribe -np 4 ./redist --case slab_zx --method alltoallv -N 64
 `--case` is `slab_zx` or `block_xpencil`, `--method` is `alltoallv` or `p2p`, `-N` is the cube size.
 The output line ends in `yes` if the redistribution was correct.
 
+Build on the cluster and never copy compiled programs there: `-march=native` builds for the CPU of the machine
+that compiles, so a program built on a laptop runs on the cluster with the wrong code generation. The file
+`.rsync-filter` makes `rsync -F` skip `results/` and the compiled programs of `leo/` (add yours to it).
+(Our first sweeps ran a laptop-built `leo/redist` by accident; see `results/README.md` for what we checked.)
+
 The full sweep on the cluster:
 ```bash
 # on your machine: copy the code. Never copy results/, or older files overwrite newer ones there.

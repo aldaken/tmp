@@ -6,6 +6,10 @@
 #   DRY=1 jobs/submit.sh leo        show what would run, submit nothing
 #   NS="64 128" jobs/submit.sh S07  only some sizes
 #   PS="2 8" jobs/submit.sh S07 S09  only some rank counts (to add P values to a finished sweep)
+#   OUT=results/scatter jobs/submit.sh leo   write the CSV files to this folder (default: results)
+#   PLACEMENT=1node-compact jobs/submit.sh leo   label for the rank placement, written into the CSV;
+#       the job script spreads ranks over the sockets ("1node-scatter"); if you change the mpirun
+#       flags (MPIRUN_FLAGS), set the label to match, e.g. 1node-compact for --map-by core
 #   NODE=studgpu-node06 jobs/submit.sh leo   always the same machine
 #
 # What the cluster allows (measured November 2026):
@@ -17,13 +21,15 @@
 # (needs dphpc_4gpu). Runs that fit neither are skipped with a message.
 #
 # Adding rows: one line per row in ROWS. The arguments are a template: {N} {P} {ROW} {CSV}
-# {RAW} are filled in for every run. Any MPI binary works; it does not need leo/redist's flags.
+# {RAW} {PLACEMENT} are filled in for every run. Any MPI binary works; it does not need leo/redist's flags.
 
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 NS=${NS:-"64 128 256 512 1024"}
 PS=${PS:-}                 # e.g. PS="2 8": only these P values (those a row does not list are skipped)
+OUT=${OUT:-results}        # folder for <row>.csv and raw/<row>.csv
+PLACEMENT=${PLACEMENT:-1node-scatter}   # one node, ranks spread over the sockets (see run_list.sbatch)
 TIME_SMALL=${TIME_SMALL:-02:00:00}
 TIME_BIG=${TIME_BIG:-04:00:00}
 BYTES_PER_ELEM=${BYTES_PER_ELEM:-16}     # complex double, as in the Sweep sheet
@@ -32,7 +38,7 @@ NODE=${NODE:-}             # e.g. studgpu-node06: always use this machine (same 
 
 # Block rows: leo/redist picks the grids itself. P=8: 2x2x2 blocks -> 4x2 x-pencils,
 # P=16: 2x2x4 blocks -> 4x4 x-pencils.
-LEO_ARGS="-N {N} --id {ROW} --placement 1node --csv {CSV} --raw {RAW}"
+LEO_ARGS="-N {N} --id {ROW} --placement {PLACEMENT} --csv {CSV} --raw {RAW}"
 ROWS="
 # row | P list | binary     | arguments
 S07   | 2,4,8,16 | leo/redist | --case slab_zx --method alltoallv ${LEO_ARGS}
@@ -42,10 +48,10 @@ B03   | 8,16   | leo/redist | --case block_xpencil --method p2p ${LEO_ARGS}
 # Example for another binary (uncomment and adapt):
 # S01 | 4,16   | vatsal/s01_slab_z_to_y | -N {N} -iter 50 -warmup 10 -check
 # djordje's executables
- P11   | 4,16   | djordje/p11_pencil_y_to_z_m1 | -N {N} -check --id {ROW} --csv {CSV} --raw {RAW} --placement 1node
- B07   | 8      | djordje/b07_block_to_slab_m1 | -N {N} -check --id {ROW} --csv {CSV} --raw {RAW} --placement 1node
- B09   | 8      | djordje/b09_block_to_slab_m2 | -N {N} -check --id {ROW} --csv {CSV} --raw {RAW} --placement 1node
- P13   | 4,16   | djordje/p13_pencil_y_to_z_m2 | -N {N} -check --id {ROW} --csv {CSV} --raw {RAW} --placement 1node
+ P11   | 4,16   | djordje/p11_pencil_y_to_z_m1 | -N {N} -check --id {ROW} --csv {CSV} --raw {RAW} --placement {PLACEMENT}
+ B07   | 8      | djordje/b07_block_to_slab_m1 | -N {N} -check --id {ROW} --csv {CSV} --raw {RAW} --placement {PLACEMENT}
+ B09   | 8      | djordje/b09_block_to_slab_m2 | -N {N} -check --id {ROW} --csv {CSV} --raw {RAW} --placement {PLACEMENT}
+ P13   | 4,16   | djordje/p13_pencil_y_to_z_m2 | -N {N} -check --id {ROW} --csv {CSV} --raw {RAW} --placement {PLACEMENT}
 "
 
 # Rows of the plan that need several nodes.
@@ -81,7 +87,8 @@ for id in "${want[@]}"; do
             # Memory: input, output, send and receive buffer, each one full tensor in total.
             mem_gb=$(( 4 * BYTES_PER_ELEM * N * N * N / 1073741824 ))
             a=${args//\{N\}/${N}}; a=${a//\{P\}/${P}}; a=${a//\{ROW\}/${row}}
-            a=${a//\{CSV\}/results/${row}.csv}; a=${a//\{RAW\}/results/raw/${row}.csv}
+            a=${a//\{CSV\}/${OUT}/${row}.csv}; a=${a//\{RAW\}/${OUT}/raw/${row}.csv}
+            a=${a//\{PLACEMENT\}/${PLACEMENT}}
             run="${row} ${P} ${N} ${bin} ${a}"
             if   (( P <= 4  && mem_gb <= 16 )); then small+="${run}"$'\n'
             elif (( P <= 16 && mem_gb <= 72 )); then big+="${run}"$'\n'
@@ -100,7 +107,7 @@ submit() {   # tier, run list, sbatch options...
         printf '%s' "${runs}"
         return 0
     fi
-    mkdir -p results/logs results/raw
+    mkdir -p results/logs "${OUT}/raw"
     local list; list="results/logs/runs-${tier}-$(date +%Y%m%d-%H%M%S).txt"
     printf '%s' "${runs}" > "${list}"
     echo "--- ${tier}: ${n} runs, list in ${list}"
