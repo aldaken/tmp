@@ -24,6 +24,8 @@ the [top-level README](../README.md). So on this cluster:
 ```
 prathamesh/
 ├── README.md              this file
+├── plot.py                figures from the cluster results: `slab2pencil` (X01–X03)
+│                          or `block` (B01/B03/B05 from ../results/), into plots/
 ├── slab2pencil/           X01–X03: z-slabs → x-pencils, M1/M2/M3
 │   ├── README.md          who sends what, rank mapping, options, output
 │   ├── slab2pencil.c      benchmark with built-in correctness check
@@ -87,11 +89,24 @@ mpirun -np 16 ./slab2pencil -n 64,128,256    # all three methods, CSV on stdout
 sbatch run_cluster.sh                        # on the student cluster: P = 4, 16, one node
 ```
 
-B05 on the student cluster (from the repository root, after `make -C leo redist`):
+B01, B03 and B05 together, pinned, on the student cluster (from the repository
+root, after `make -C leo redist`). `jobs/run_list.sbatch` takes its mpirun flags
+from `MPIRUN_FLAGS`, so pinning needs no change to the shared scripts:
 
 ```bash
-DRY=1 jobs/submit.sh prathamesh    # show the runs, submit nothing
-jobs/submit.sh prathamesh          # submit
+export MPIRUN_FLAGS="--oversubscribe --mca btl_vader_single_copy_mechanism none --report-bindings --map-by core --bind-to core:overload-allowed"
+DRY=1 jobs/submit.sh B01 B03 B05   # show the runs, submit nothing
+jobs/submit.sh B01 B03 B05         # submit; results/B0x.csv on the cluster
+```
+
+The pinned results (job 4117) are in `results/B01_pinned.csv`, `B03_pinned.csv`
+and `B05_pinned.csv`, next to the older unpinned `results/B01.csv` etc.
+
+Plots, after copying `results/B0*.csv` back (see the top-level README):
+
+```bash
+python3 prathamesh/plot.py block        # pinned B01/B03/B05 → prathamesh/plots/block_*.png (--unpinned: older runs)
+python3 prathamesh/plot.py slab2pencil  # X01–X03 → prathamesh/plots/slab2pencil_*.png
 ```
 
 ## Open points for the team
@@ -109,11 +124,13 @@ jobs/submit.sh prathamesh          # submit
   B05 must use whatever B01–B04 use.
 - **Pin ranks to cores in every run.** With `--oversubscribe` (needed on the
   cluster), Open MPI does not pin ranks, so they land on either of the
-  machine's two sockets at random. Unpinned, the same slab → pencil run
-  differed by up to 65% between jobs and even changed which method looked
-  faster; pinned, two jobs agreed within about 1% (jobs 3957/3963 vs
-  3961/3962). `--map-by core --bind-to core:overload-allowed` does it; our
-  scripts pin by default, `jobs/run_list.sbatch` (Leo's results) does not.
+  machine's two sockets at random. Unpinned, a slab → pencil run took up to
+  2× as long as pinned; two pinned jobs agree within 2.5% for N = 128–512
+  (up to 7% at N = 64, and at N = 1024 on 4 ranks). M1 and M2 are tied, so
+  which of the two is ahead changes between runs, pinned or not.
+  `--map-by core --bind-to core:overload-allowed` does it; our scripts pin
+  by default. `jobs/run_list.sbatch` does not, but takes the flags from
+  `MPIRUN_FLAGS`: job 4117 reran B01, B03 and B05 pinned that way.
 - **X rows have no analysis row:** proposed comparison is cross-over cost
   vs one slab swap (S rows) and one pencil swap (P rows) at the same N, P.
 - **X rows in the sheet:** "Short strips" should be long strips (x is never

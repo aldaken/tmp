@@ -20,7 +20,8 @@ that (see "Pairing" below) once one is available.
   gets while k pairs copy at the same time.
 - `fit.py`: fits α (from small messages) and β (from large messages),
   prints bandwidth = 1/β and the break-even message size, and plots
-  measured vs model.
+  measured vs model. With the raw samples (`-r`), it adds 95% confidence
+  intervals for α, the bandwidth and every point (error bars).
 - `run_cluster.sh`: Slurm job for the student cluster, all in one node:
   1, 2, 4, 8 pairs unpinned, then the same pinned so that every pair is on
   one socket (`samesocket`) or split across both (`crosssocket`), then the
@@ -40,7 +41,11 @@ options:
     sbatch --nodelist=<node> run_cluster.sh                     # request a machine (not always honoured)
     PINGPONG_ARGS="-s 100" sbatch run_cluster.sh                # more samples per size
 
-Results go to `results_<job id>/`, one CSV per run and a fit and plot per set:
+Results go to `results/`, which always holds the latest complete run only:
+the job writes to `results.new/` and replaces `results/` at the end, unless a
+run failed (then the old `results/` stays). Each CSV's first line names the
+job and host. One CSV per run, its raw samples under `results/raw/` (same
+name), and a fit and plot per set:
 
 | Set | CSVs | Fit and plot |
 |---|---|---|
@@ -48,22 +53,23 @@ Results go to `results_<job id>/`, one CSV per run and a fit and plot per set:
 | pinned, pairs on one socket | `intranode_<k>pairs_samesocket.csv` | `fit_samesocket.txt`, `samesocket.png` |
 | pinned, pairs across sockets | `intranode_<k>pairs_crosssocket.csv` | `fit_crosssocket.txt`, `crosssocket.png` |
 
-The log goes to `pingpong_<job id>.log`. (Jobs 3929–3958 used an earlier
-version: `fit.txt`/`intranode.png` for unpinned runs and, from 3955, 1–2
-pinned pairs in `fit_sockets.txt`/`sockets.png`.)
+The log goes to `pingpong.log`, also overwritten by every run. The current
+`results/` is job 4397 (studgpu-node18), the first with raw samples and
+confidence intervals; the previous run was job 3960 (studgpu-node06, same CPU).
 
 **Sockets matter.** The cluster's machines have two CPU sockets, and a pair
-split across them is slower (jobs 3955 and 3958: about 4.9 GB/s on one
-socket, 3.6 GB/s across, and 2.5× slower for 1 MiB messages; the same in both
-jobs). With `--oversubscribe`, Open MPI does not pin ranks to cores, so
-unpinned ranks land on either side at random and their results jump by
-20–40% between jobs. Use the pinned numbers; jobs also share machines with
-other users, so repeat the run in a few jobs and compare.
+split across them is slower: one pair gets 4.3–4.9 GB/s on one socket and
+3.5–3.7 GB/s across (jobs 4397 and 3960), and with 8 pairs at once 4.3 GB/s
+each on one socket but only 1.26 GB/s across. With `--oversubscribe`, Open MPI does not pin ranks to
+cores, so unpinned ranks land on either side at random: in earlier unpinned
+jobs, the bandwidth per pair with 8 pairs ranged from 1.6 to 3.7 GB/s. Use
+the pinned numbers.
 
 ## Options
-    ./pingpong -m 8 -M 67108864 -s 50 -w 10
+    ./pingpong -m 8 -M 67108864 -s 50 -w 10 [-r raw.csv]
     -m/-M  smallest/largest message in bytes (doubles each step)
     -s     timed samples per size (median reported)   -w  warm-up samples
+    -r     also write every timed sample (pair,bytes,sample,oneway_us) to this file
 
 ## Reading the output
 - Each CSV starts with `#` lines listing the host of every rank.
@@ -72,6 +78,21 @@ other users, so repeat the run in a few jobs and compare.
 - `oneway_us_worst_pair`: slowest pair (a collective waits for it).
 - `bw_GBps_aggregate`: total bytes moved by all pairs ÷ slowest pair time.
 - `p25/p75_pair0`: spread for pair 0 only.
+
+## Confidence intervals
+`fit.py` reads the raw samples from `raw/<CSV name>` next to each CSV
+(`--raw-dir` to change). It resamples each pair's samples with replacement,
+redoes the median over pairs and both fits 1000 times (a bootstrap, fixed
+seed), and reports the middle 95% as the interval for α, the bandwidth and
+every plotted point. The intervals cover the noise within one job only: a
+different job, machine or rank placement can move the numbers further, as
+the unpinned runs showed.
+
+Jobs 4397 and 3960 (two machines) show both sides of this. With 4 and 8
+pairs, the bandwidths agree within 1–2% and the intervals are ±0.1–1%. With
+1 pair on one socket, job 4397 gives 4.30 GB/s (95% CI 3.73–4.43) against
+4.94 in job 3960: at 16 MiB the two buffers (32 MiB) just exceed the
+socket's 25 MB L3, and the samples switch between about 3 ms and 8–10 ms.
 
 ## What goes into the sheet
 - Calculator `B12` (α, µs) and `B13` (bandwidth, GB/s): use the fit with

@@ -1,9 +1,20 @@
 pingpong/pingpong
 pingpong/test_*.csv
 pingpong/test.png
-pingpong/results_*/
-pingpong/pingpong_*.log
+pingpong/test_raw/
+pingpong/results.new/
 slab2pencil/slab2pencil
 slab2pencil/test_*.csv
-slab2pencil/results_*/
-slab2pencil/slab2pencil_*.log
+slab2pencil/results.new/
+
+# Tracked, although the root .gitignore ignores *.csv, *.png, *.log and plots/:
+# the latest cluster results, their job logs (which record every rank's core),
+# and the plots from plot.py.
+!pingpong/results/*.csv
+!pingpong/results/raw/*.csv
+!pingpong/results/*.png
+!pingpong/pingpong.log
+!slab2pencil/results/*.csv
+!slab2pencil/slab2pencil.log
+!plots/
+!plots/*.png

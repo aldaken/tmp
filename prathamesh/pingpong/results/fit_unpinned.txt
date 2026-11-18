@@ -1,0 +1,33 @@
+intranode_1pairs.csv  [1 pair(s), cross-node=no]
+  alpha (latency)          =    0.599 µs   (fit over <= 1024 B)
+  bandwidth, median pair   =    4.790 GB/s (fit over >= 1048576 B)
+  bandwidth, slowest pair  =    4.790 GB/s
+  break-even message size  =     2870 B    (smaller: latency-bound, larger: bandwidth-bound)
+  alpha 95% CI             =    0.596 – 0.603 µs
+  bandwidth 95% CI         =    4.753 – 4.809 GB/s
+  points, 95% CI           = within ±3.8% of the median (widest at 131072 B)
+intranode_2pairs.csv  [2 pair(s), cross-node=no]
+  alpha (latency)          =    0.765 µs   (fit over <= 1024 B)
+  bandwidth, median pair   =    3.399 GB/s (fit over >= 1048576 B)
+  bandwidth, slowest pair  =    3.384 GB/s
+  break-even message size  =     2598 B    (smaller: latency-bound, larger: bandwidth-bound)
+  alpha 95% CI             =    0.757 – 0.768 µs
+  bandwidth 95% CI         =    3.391 – 3.404 GB/s
+  points, 95% CI           = within ±5.8% of the median (widest at 128 B)
+intranode_4pairs.csv  [4 pair(s), cross-node=no]
+  alpha (latency)          =    0.748 µs   (fit over <= 1024 B)
+  bandwidth, median pair   =    2.912 GB/s (fit over >= 1048576 B)
+  bandwidth, slowest pair  =    2.540 GB/s
+  break-even message size  =     2180 B    (smaller: latency-bound, larger: bandwidth-bound)
+  alpha 95% CI             =    0.742 – 0.756 µs
+  bandwidth 95% CI         =    2.894 – 2.941 GB/s
+  points, 95% CI           = within ±5.0% of the median (widest at 16 B)
+intranode_8pairs.csv  [8 pair(s), cross-node=no]
+  alpha (latency)          =    0.896 µs   (fit over <= 1024 B)
+  bandwidth, median pair   =    2.571 GB/s (fit over >= 1048576 B)
+  bandwidth, slowest pair  =    2.397 GB/s
+  break-even message size  =     2303 B    (smaller: latency-bound, larger: bandwidth-bound)
+  alpha 95% CI             =    0.877 – 0.898 µs
+  bandwidth 95% CI         =    2.477 – 2.761 GB/s
+  points, 95% CI           = within ±27.1% of the median (widest at 65536 B)
+plot saved to unpinned.png

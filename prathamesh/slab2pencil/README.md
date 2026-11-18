@@ -56,15 +56,31 @@ On the student cluster, from this folder:
 
     sbatch run_cluster.sh          # P = 4 and 16, N = 64 … 1024, M1/M2/M3, one node
 
-It uses the 16-core account like `../pingpong/run_cluster.sh`, writes
-`results_<job id>/X_P4.csv` and `X_P16.csv`, and logs which core every rank
-ran on. Each CSV starts with a line saying how it was run (job, host,
-pinned or not, `mpirun` flags). Ranks are pinned by default: rank i on the
-job's i-th core, filling one socket before the other, so every job places
-them the same way. `PIN=0 sbatch run_cluster.sh` runs unpinned, for
-comparison. `NS=64,128` or `S2P_ARGS="-r grouped"` change the sweep. The
-cluster allows one node per job, so these are 1-node numbers, not the
-plan's several-nodes setup.
+It uses the 16-core account like `../pingpong/run_cluster.sh` and makes
+three passes over all sizes: two pinned (rank i on the job's i-th core,
+filling one socket before the other) and one unpinned, for comparison
+(`RUNS="pinned pinned unpinned"`, about 20 minutes). Results go to
+`results/`, which always holds the latest complete run only:
+
+    results/X_P4_pinned1.csv   X_P4_pinned2.csv   X_P4_unpinned1.csv
+    results/X_P16_pinned1.csv  X_P16_pinned2.csv  X_P16_unpinned1.csv
+
+The job writes to `results.new/` and replaces `results/` at the end, unless a
+run failed. Each CSV starts with a line saying how it was run (job, host,
+pinned or not, `mpirun` flags); the log, `slab2pencil.log`, records which core
+every rank ran on. `NS=64,128` or `S2P_ARGS="-r grouped"` change the sweep.
+The cluster allows one node per job, so these are 1-node numbers, not the
+plan's several-nodes setup. (The current `results/` comes from three jobs run
+before this layout: pinned1 = job 3961, pinned2 = 3962, unpinned1 = 3963, all
+on studgpu-node06.)
+
+Copy `results/` back here, then plot it:
+
+    python3 ../plot.py slab2pencil    # prints the table behind the figures
+
+It writes `../plots/slab2pencil_time_vs_N.png` (total time per method,
+mean of the pinned runs), `slab2pencil_breakdown_N256.png` (pack vs
+exchange) and `slab2pencil_pinning.png` (unpinned run relative to pinned).
 
 ## Options
 

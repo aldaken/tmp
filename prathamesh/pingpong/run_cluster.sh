@@ -21,7 +21,7 @@
 #SBATCH --nodes=1
 #SBATCH --ntasks=16
 #SBATCH --time=00:10:00
-#SBATCH --output=pingpong_%j.log
+#SBATCH --output=pingpong.log    # overwritten by every run, like results/
 
 set -euo pipefail
 cd "${SLURM_SUBMIT_DIR:-.}"
@@ -35,7 +35,11 @@ cd "${SLURM_SUBMIT_DIR:-.}"
 MPIRUN_FLAGS=${MPIRUN_FLAGS:-"--oversubscribe --mca btl_vader_single_copy_mechanism none --report-bindings"}
 PINGPONG_ARGS=${PINGPONG_ARGS:-}
 NTASKS=${SLURM_NTASKS:-2}
-OUT=results_${SLURM_JOB_ID:-local}
+# Results always live in results/ and hold the latest complete run only. This run
+# writes to results.new/ and replaces results/ at the end, unless a run failed.
+OUT=results.new
+FAILED=0
+HEADER="# job=${SLURM_JOB_ID:-local} host=$(hostname -s)"   # first line of every CSV
 
 echo "host=$(hostname) cores=$(nproc 2>/dev/null || echo ?) tasks=${NTASKS} job=${SLURM_JOB_ID:-local}"
 echo "cpu=$(lscpu 2>/dev/null | sed -n 's/^Model name: *//p')"
@@ -45,7 +49,8 @@ echo "cpus allowed for this job: $(taskset -cp $$ 2>/dev/null | sed 's/.*: //')"
 echo "mpirun flags: ${MPIRUN_FLAGS}"
 
 make -s pingpong
-mkdir -p "${OUT}"
+rm -rf "${OUT}"
+mkdir -p "${OUT}/raw"    # every timed sample, for fit.py's confidence intervals
 
 # Unpinned runs (Open MPI's default here: no binding). k pairs = 2k ranks, all on
 # this node. k = 1 gives the classic alpha and beta; larger k shows how much
@@ -55,9 +60,11 @@ for k in 1 2 4 8; do
     (( 2 * k <= NTASKS )) || break
     echo "=== ${k} pair(s), unpinned"
     # shellcheck disable=SC2086   # flags and args are meant to be split into words
-    mpirun ${MPIRUN_FLAGS} -np $(( 2 * k )) ./pingpong ${PINGPONG_ARGS} \
-        < /dev/null > "${OUT}/intranode_${k}pairs.csv" \
-        || echo "FAILED: ${k} pair(s), see above"
+    { echo "${HEADER} pinned=0"
+      mpirun ${MPIRUN_FLAGS} -np $(( 2 * k )) ./pingpong ${PINGPONG_ARGS} \
+          -r "${OUT}/raw/intranode_${k}pairs.csv" < /dev/null
+    } > "${OUT}/intranode_${k}pairs.csv" \
+        || { echo "FAILED: ${k} pair(s), see above"; FAILED=1; }
 done
 
 # Pinned runs, 1 to 8 pairs. The machine has two CPU sockets; a pair whose ranks sit
@@ -76,24 +83,34 @@ for k in 1 2 4 8; do
         fi
         echo "=== ${k} pair(s), ${place}"
         # shellcheck disable=SC2086
-        mpirun ${MPIRUN_FLAGS} ${map} --bind-to core:overload-allowed -np $(( 2 * k )) \
-            ./pingpong ${PINGPONG_ARGS} < /dev/null > "${OUT}/intranode_${k}pairs_${place}.csv" \
-            || echo "FAILED: ${k} pair(s) ${place}, see above"
+        { echo "${HEADER} pinned=1 ${map}"
+          mpirun ${MPIRUN_FLAGS} ${map} --bind-to core:overload-allowed -np $(( 2 * k )) \
+              ./pingpong ${PINGPONG_ARGS} -r "${OUT}/raw/intranode_${k}pairs_${place}.csv" < /dev/null
+        } > "${OUT}/intranode_${k}pairs_${place}.csv" \
+            || { echo "FAILED: ${k} pair(s) ${place}, see above"; FAILED=1; }
     done
 done
+
+if (( FAILED )); then
+    echo "Some runs failed: kept the previous results/; this run's output is in ${OUT}/"
+    exit 1
+fi
+rm -rf results
+mv "${OUT}" results
+cd results
 
 # Fit here if numpy is installed; otherwise fit on your own machine.
 if python3 -c 'import numpy' 2>/dev/null; then
     has_mpl=0; python3 -c 'import matplotlib' 2>/dev/null && has_mpl=1
     for set in pairs samesocket crosssocket; do        # unpinned, then the two pinned sets
         name=${set/pairs/unpinned}
-        plot=(); (( has_mpl )) && plot=(--plot "${OUT}/${name}.png")
-        python3 fit.py "${OUT}"/intranode_*${set}.csv ${plot[@]+"${plot[@]}"} | tee "${OUT}/fit_${name}.txt"
+        plot=(); (( has_mpl )) && plot=(--plot "${name}.png")
+        python3 ../fit.py intranode_*${set}.csv ${plot[@]+"${plot[@]}"} | tee "fit_${name}.txt"
     done
 else
-    echo "numpy not found here. Copy ${OUT}/ to your machine and run, for each set:"
-    echo "  python3 fit.py ${OUT}/intranode_*pairs.csv       --plot unpinned.png"
-    echo "  python3 fit.py ${OUT}/intranode_*samesocket.csv  --plot samesocket.png"
-    echo "  python3 fit.py ${OUT}/intranode_*crosssocket.csv --plot crosssocket.png"
+    echo "numpy not found here. Copy results/ to your machine and run, inside it, for each set:"
+    echo "  python3 ../fit.py intranode_*pairs.csv       --plot unpinned.png    > fit_unpinned.txt"
+    echo "  python3 ../fit.py intranode_*samesocket.csv  --plot samesocket.png  > fit_samesocket.txt"
+    echo "  python3 ../fit.py intranode_*crosssocket.csv --plot crosssocket.png > fit_crosssocket.txt"
 fi
-echo "results in ${OUT}/"
+echo "results in results/ (job ${SLURM_JOB_ID:-local})"
