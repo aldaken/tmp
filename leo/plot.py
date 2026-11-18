@@ -143,7 +143,7 @@ def fig_scaling(runs, path):
     cases = [c for c in CASE_ORDER if len(set(m1[m1["case"] == c]["P"])) >= 2]
     if not cases:
         return
-    fig, axes = plt.subplots(1, len(cases), figsize=(4.6 * len(cases) + 0.8, 3.9), squeeze=False)
+    fig, axes = plt.subplots(1, len(cases), figsize=(max(4.6 * len(cases) + 0.8, 8.2), 3.9), squeeze=False)
     axes = list(axes.flat)
     for ax, case in zip(axes, cases):
         d = m1[m1["case"] == case]
@@ -176,7 +176,7 @@ def fig_exchange_bandwidth(runs, path):
     cases = [c for c in CASE_ORDER if c in set(runs["case"])]
     if not cases:
         return
-    fig, axes = plt.subplots(1, len(cases), figsize=(4.9 * len(cases) + 0.8, 4.2), sharey=True, squeeze=False)
+    fig, axes = plt.subplots(1, len(cases), figsize=(max(4.9 * len(cases) + 0.8, 9.0), 4.2), sharey=True, squeeze=False)
     axes = list(axes.flat)
     for ax, case in zip(axes, cases):
         d = runs[(runs["case"] == case) & (runs["bytes"] > 0)]
@@ -189,8 +189,9 @@ def fig_exchange_bandwidth(runs, path):
             ax.annotate(f"{bw:g} GB/s", (hi, ys[1]), xytext=(4, 0), textcoords="offset points", va="center",
                         color=TEXT2, fontsize=8, annotation_clip=False)
         ends = []
+        many = len(set(runs["P"])) > 3                 # then P is not coded by colour (ramp too crowded)
         for P in sorted(set(d["P"])):
-            colour = P_COLOUR[int(P)]
+            colour = BLUE if many else P_COLOUR[int(P)]
             x = d[(d["P"] == P) & (d["method"] == "alltoallv")]
             ax.scatter(x["bytes"] / 2 ** 20, x["exchange_us"], s=40, color=colour, marker="o",
                        edgecolor=SURFACE, linewidth=1.0, zorder=3)
@@ -200,7 +201,7 @@ def fig_exchange_bandwidth(runs, path):
             ends.append((P, d[(d["P"] == P) & (d["method"] == "alltoallv")].sort_values("bytes").iloc[-1]))
         # label the last point of each series: the left one above-left, the right one below, clear of the GB/s labels
         ends.sort(key=lambda e: e[1]["bytes"])
-        for i, (P, last) in enumerate(ends):
+        for i, (P, last) in enumerate([] if many else ends):
             left = i < len(ends) - 1
             ax.annotate(f"P = {P}", (last["bytes"] / 2 ** 20, last["exchange_us"]),
                         xytext=(-6, 13) if left else (0, -17), textcoords="offset points",
@@ -213,8 +214,9 @@ def fig_exchange_bandwidth(runs, path):
         ax.set_title(CASE_NAME[case], loc="left")
         ax.grid(True, axis="both")
     axes[0].set_ylabel("exchange time (µs)")
-    handles = [plt.Line2D([], [], marker="o", color=P_COLOUR[int(P)], linestyle="", markersize=7, label=f"P = {P}")
-               for P in sorted(set(runs["P"]))]
+    handles = [] if len(set(runs["P"])) > 3 else [
+        plt.Line2D([], [], marker="o", color=P_COLOUR[int(P)], linestyle="", markersize=7, label=f"P = {P}")
+        for P in sorted(set(runs["P"]))]
     handles += [plt.Line2D([], [], marker="o", color=TEXT2, linestyle="", markersize=6, label="M1 Alltoallv (filled)"),
                 plt.Line2D([], [], marker="s", markerfacecolor="none", markeredgecolor=TEXT2, linestyle="",
                            markersize=9, label="M2 Isend/Irecv (open)")]
