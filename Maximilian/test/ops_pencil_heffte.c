@@ -7,10 +7,10 @@
  * same redistribution. Buffers come from the driver (slab_alloc) exactly as
  * for M3; only heFFTe's internal workspace is extra.
  */
+#include <limits.h>
 #include <stdlib.h>
 
-#include "exp_pencil.h"
-#include "test_helpers.h"
+#include "ops_pencil_common.h"
 
 /* exp_p07_08.cpp, extern "C" */
 void  *pencilxy_lib_create(MPI_Comm world, long Nx, long Ny, long Nz,
@@ -21,6 +21,7 @@ size_t pencilxy_lib_dst_elems(const void *h);
 void   pencilxy_lib_destroy(void *h);
 
 typedef struct { Pencil g; void *h; } State;
+#define G(c) (&((const State *)(c)->state)->g)
 
 static int setup(ExpCtx *c)
 {
@@ -32,6 +33,12 @@ static int setup(ExpCtx *c)
     if (pencilxy_geometry(&s->g, c->P, c->rank, c->cfg->nx, c->cfg->ny, c->cfg->nz,
                           c->Pr, c->Pc, map) != 0)
         return 2;
+    /* heFFTe keeps its offsets as int ELEMENT counts (heffte_reshape3d.cpp). */
+    if (s->g.nz_loc * s->g.ny_loc * s->g.Nx > (long)INT_MAX ||
+        s->g.nz_loc * s->g.Ny * s->g.nx_loc > (long)INT_MAX) {
+        c->skip_reason = "heFFTe uses int element offsets: > 2^31 elements on one rank";
+        return 1;
+    }
     s->h = pencilxy_lib_create(MPI_COMM_WORLD, c->cfg->nx, c->cfg->ny, c->cfg->nz,
                                c->Pr, c->Pc, c->cfg->grid_map, c->cfg->algorithm);
     if (!s->h) return 2;
@@ -43,27 +50,14 @@ static int setup(ExpCtx *c)
     return 0;
 }
 
-static void fill_src(const ExpCtx *c, double *src)
-{
-    const Pencil *g = &((const State *)c->state)->g;
-    box_fill(src, 0, g->Nx, g->y0, g->ny_loc, g->z0, g->nz_loc, g->Nx, g->Ny);
-}
-
-static long verify_dst(const ExpCtx *c, const double *dst)
-{
-    const Pencil *g = &((const State *)c->state)->g;
-    return box_verify(dst, g->x0, g->nx_loc, 0, g->Ny, g->z0, g->nz_loc, g->Nx, g->Ny);
-}
+static void fill_src(const ExpCtx *c, double *src)          { pencil_fill_src(G(c), src); }
+static long verify_dst(const ExpCtx *c, const double *dst)  { return pencil_verify_dst(G(c), dst); }
+static long bytes_sent(const ExpCtx *c)                     { return pencil_bytes_sent(G(c)); }
+static long msgs_sent(const ExpCtx *c)                      { return pencil_msgs_sent(G(c)); }
 
 static void exchange(const ExpCtx *c, const double *src, double *dst)
 {
     pencilxy_lib_exchange(((const State *)c->state)->h, src, dst);
-}
-
-static double moved_bytes(const ExpCtx *c)
-{
-    const Pencil *g = &((const State *)c->state)->g;
-    return (double)g->nz_loc * (double)g->ny_loc * (double)(g->Nx - g->nx_loc) * sizeof(double);
 }
 
 static void teardown(ExpCtx *c)
@@ -75,5 +69,5 @@ static void teardown(ExpCtx *c)
     c->state = NULL;
 }
 
-const ExpOps EXP_OPS = { "pencil_xy", "M4_heffte", 1,
-                         setup, fill_src, verify_dst, exchange, moved_bytes, teardown };
+const ExpOps EXP_OPS = { "pencil_xy", 1, setup, fill_src, verify_dst, exchange,
+                         bytes_sent, msgs_sent, pencil_grids, teardown };

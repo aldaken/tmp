@@ -1,10 +1,9 @@
 /**
- * test_helpers.c - shared test and measurement code (see test_helpers.h)
+ * test_helpers.c - shared test code (see test_helpers.h)
  */
 #define _GNU_SOURCE /* sched_getaffinity, CPU_* macros */
 #include "test_helpers.h"
 
-#include <math.h>
 #include <sched.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -35,26 +34,24 @@ void test_fatal(const char *fmt, ...)
 
 static const char *const ALG_NAMES[] = { "alltoallv", "p2p_plined", "p2p", "alltoall" };
 
-const char *grid_map_name(int grid_map) { return grid_map ? "col" : "row"; }
-
 const char *heffte_algorithm_name(int a)
 {
     return (a >= 0 && a < 4) ? ALG_NAMES[a] : "?";
 }
 
-static void usage(const char *prog)
+void tcfg_usage(const char *prog)
 {
     printf("usage: mpirun -n P %s --mode check|bench [options]\n"
-           "  --shape NXxNYxNZ        global tensor (x fastest)      default 64x64x64\n"
-           "  --reps N / --warmup N   bench repetitions / warm-ups   default 20 / 3\n"
-           "  --flush-mb N            write N MiB before each rep    default 0\n"
-           "  --expect-procs N        abort unless the world has N ranks\n"
-           "  --expect-nodes N        abort unless the ranks span N nodes\n"
-           "  --csv FILE              bench: append one result row\n"
-           "  --exp ID / --run-id ID  labels stored in the CSV\n"
-           "  --grid wide|tall|square pencil grid for P             default wide\n"
-           "  --grid-map row|col      rank -> grid mapping          default row\n"
-           "  --algorithm NAME        heFFTe: alltoallv|p2p_plined|p2p|alltoall\n",
+           "  -N n                   cube n x n x n (bench needs a cube)\n"
+           "  --shape NXxNYxNZ       any shape (check)\n"
+           "  --iters N / --warmup N timed / untimed exchanges      (../common.h)\n"
+           "  --id ID --csv F --raw F --placement NAME              (../common.h)\n"
+           "  --flush-mb N           write N MiB before each timed exchange\n"
+           "  --expect-procs N       abort unless the world has N ranks\n"
+           "  --expect-nodes N       abort unless the ranks span N nodes\n"
+           "  --grid wide|tall|square  pencil grid for P            default wide\n"
+           "  --grid-map row|col       rank -> grid mapping         default row\n"
+           "  --algorithm NAME       heFFTe: alltoallv|p2p_plined|p2p|alltoall\n",
            prog);
 }
 
@@ -66,23 +63,31 @@ static int bad(int rank, const char *what, const char *arg)
 
 int tcfg_parse(TestConfig *c, int argc, char **argv, int rank)
 {
+    static const char *const common_with_value[] =
+        { "-N", "--iters", "--warmup", "--id", "--csv", "--raw", "--placement" };
+    static const char *const common_flags[] =
+        { "-check", "-no-check", "-v", "-h", "--help" };
+
     memset(c, 0, sizeof *c);
-    c->nx = c->ny = c->nz = 64;
+    c->nx = c->ny = c->nz = 0;
     c->mode = MODE_CHECK;
-    c->reps = 20;
-    c->warmup = 3;
-    c->exp_id = "-";
-    c->run_id = "-";
+    long n_cube = 0;
 
     for (int i = 1; i < argc; i++) {
         const char *a = argv[i];
+        int known = 0;
+        for (size_t k = 0; k < sizeof common_flags / sizeof *common_flags; k++)
+            if (!strcmp(a, common_flags[k])) known = 1;
+        if (known) continue;
+        for (size_t k = 0; k < sizeof common_with_value / sizeof *common_with_value; k++)
+            if (!strcmp(a, common_with_value[k])) known = 1;
         const char *v = (i + 1 < argc) ? argv[i + 1] : NULL;
-        if (!strcmp(a, "-h") || !strcmp(a, "--help")) {
-            if (rank == 0) usage(argv[0]);
-            return 1;
-        }
         if (!v) return bad(rank, "missing value", a);
         i++;
+        if (known) {
+            if (!strcmp(a, "-N")) n_cube = atol(v);
+            continue;
+        }
         if (!strcmp(a, "--mode")) {
             if      (!strcmp(v, "check")) c->mode = MODE_CHECK;
             else if (!strcmp(v, "bench")) c->mode = MODE_BENCH;
@@ -90,14 +95,9 @@ int tcfg_parse(TestConfig *c, int argc, char **argv, int rank)
         } else if (!strcmp(a, "--shape")) {
             if (sscanf(v, "%ldx%ldx%ld", &c->nx, &c->ny, &c->nz) != 3)
                 return bad(rank, "NXxNYxNZ expected", v);
-        } else if (!strcmp(a, "--reps"))         c->reps = atoi(v);
-        else if (!strcmp(a, "--warmup"))         c->warmup = atoi(v);
-        else if (!strcmp(a, "--flush-mb"))       c->flush_mb = atoi(v);
+        } else if (!strcmp(a, "--flush-mb"))     c->flush_mb = atoi(v);
         else if (!strcmp(a, "--expect-procs"))   c->expect_procs = atoi(v);
         else if (!strcmp(a, "--expect-nodes"))   c->expect_nodes = atoi(v);
-        else if (!strcmp(a, "--csv"))            c->csv = v;
-        else if (!strcmp(a, "--exp"))            c->exp_id = v;
-        else if (!strcmp(a, "--run-id"))         c->run_id = v;
         else if (!strcmp(a, "--grid")) {
             if      (!strcmp(v, "wide"))   c->grid = GRID_WIDE;
             else if (!strcmp(v, "tall"))   c->grid = GRID_TALL;
@@ -115,12 +115,12 @@ int tcfg_parse(TestConfig *c, int argc, char **argv, int rank)
             return bad(rank, "unknown option", a);
         }
     }
+    if (c->nx == 0 && n_cube > 0) c->nx = c->ny = c->nz = n_cube;
     if (c->nx < 1 || c->ny < 1 || c->nz < 1)
-        return bad(rank, "every axis must be >= 1", "--shape");
-    if (c->reps < 1 || c->warmup < 0 || c->flush_mb < 0)
-        return bad(rank, "invalid number", "--reps/--warmup/--flush-mb");
-    if (c->mode == MODE_BENCH && !c->csv)
-        return bad(rank, "bench needs a result file", "--csv");
+        return bad(rank, "give -N n or --shape NXxNYxNZ, every axis >= 1", "shape");
+    if (c->mode == MODE_BENCH && !(c->nx == c->ny && c->ny == c->nz))
+        return bad(rank, "bench needs a cube (CSV column N)", "--shape");
+    if (c->flush_mb < 0) return bad(rank, "invalid number", "--flush-mb");
     return 0;
 }
 
@@ -164,162 +164,108 @@ int grid_pick(int P, GridShape shape, int *Pr, int *Pc)
 }
 
 /* ========================================================================= */
-/*  Statistics                                                               */
-/* ========================================================================= */
-
-static int cmp_double(const void *a, const void *b)
-{
-    const double x = *(const double *)a, y = *(const double *)b;
-    return (x > y) - (x < y);
-}
-
-/* Quantile p of sorted s[0..n): linear interpolation between closest ranks
- * (Hyndman & Fan type 7, the default of numpy and R). */
-static double quantile_sorted(const double *s, int n, double p)
-{
-    const double h  = (n - 1) * p;
-    const int    lo = (int)floor(h);
-    const int    hi = (lo + 1 < n) ? lo + 1 : lo;
-    return s[lo] + (h - lo) * (s[hi] - s[lo]);
-}
-
-Summary summary_compute(const double *x, int n)
-{
-    Summary s = {0, 0, 0, 0, 0};
-    if (n <= 0) return s;
-    double *t = xmalloc((size_t)n * sizeof(double));
-    memcpy(t, x, (size_t)n * sizeof(double));
-    qsort(t, (size_t)n, sizeof(double), cmp_double);
-    s.min    = t[0];
-    s.q1     = quantile_sorted(t, n, 0.25);
-    s.median = quantile_sorted(t, n, 0.50);
-    s.q3     = quantile_sorted(t, n, 0.75);
-    s.max    = t[n - 1];
-    free(t);
-    return s;
-}
-
-/* ========================================================================= */
 /*  Placement                                                                */
 /* ========================================================================= */
 
-int count_nodes(MPI_Comm comm)
+static long read_long(const char *path, long fallback)
 {
-    MPI_Comm node;
-    int node_rank, leader, total;
-    MPI_Comm_split_type(comm, MPI_COMM_TYPE_SHARED, 0, MPI_INFO_NULL, &node);
-    MPI_Comm_rank(node, &node_rank);
-    leader = (node_rank == 0);
-    MPI_Allreduce(&leader, &total, 1, MPI_INT, MPI_SUM, comm);
-    MPI_Comm_free(&node);
-    return total;
+    long v = fallback;
+    FILE *f = fopen(path, "r");
+    if (f) { if (fscanf(f, "%ld", &v) != 1) v = fallback; fclose(f); }
+    return v;
 }
 
-int max_ranks_per_node(MPI_Comm comm)
-{
-    MPI_Comm node;
-    int n, mx;
-    MPI_Comm_split_type(comm, MPI_COMM_TYPE_SHARED, 0, MPI_INFO_NULL, &node);
-    MPI_Comm_size(node, &n);
-    MPI_Allreduce(&n, &mx, 1, MPI_INT, MPI_MAX, comm);
-    MPI_Comm_free(&node);
-    return mx;
-}
-
-/* Physical core of a logical CPU, identified by the lowest CPU number among
- * its hardware threads (sysfs core_cpus_list / thread_siblings_list). core_id
- * alone is NOT unique: on heterogeneous chips (e.g. GB10: Cortex-X925 +
- * Cortex-A725) two different cores can report the same core_id. Falls back to
- * the CPU number itself (= every CPU is a core) if sysfs has no topology. */
+/* Physical core of a logical CPU = lowest CPU number among its hardware
+ * threads (core_cpus_list / thread_siblings_list). core_id alone is not
+ * unique on every machine. Falls back to the CPU number itself. */
 static long core_of_cpu(int cpu)
 {
     static const char *const names[] = { "core_cpus_list", "thread_siblings_list" };
+    char path[128];
     for (int k = 0; k < 2; k++) {
-        char path[128];
-        long first = -1;
         snprintf(path, sizeof path, "/sys/devices/system/cpu/cpu%d/topology/%s", cpu, names[k]);
-        FILE *f = fopen(path, "r");
-        if (!f) continue;
-        if (fscanf(f, "%ld", &first) != 1) first = -1;
-        fclose(f);
+        const long first = read_long(path, -1);
         if (first >= 0) return first;
     }
     return cpu;
 }
 
-const char *pinning_check(MPI_Comm comm, char *cpus, size_t cpus_len)
+static long socket_of_cpu(int cpu)
 {
-    /* 1. This rank: the one physical core it may run on, or -1. */
-    long my_core = -1;
-    int  first_cpu = -1;
+    char path[128];
+    snprintf(path, sizeof path, "/sys/devices/system/cpu/cpu%d/topology/physical_package_id", cpu);
+    return read_long(path, 0);
+}
+
+/* Distinct socket ids of this node (online CPUs), sorted; returns how many. */
+static int node_sockets(long *ids, int max)
+{
+    int n = 0;
+    for (int cpu = 0; cpu < CPU_SETSIZE; cpu++) {
+        char path[96];
+        snprintf(path, sizeof path, "/sys/devices/system/cpu/cpu%d/topology/physical_package_id", cpu);
+        const long s = read_long(path, -1);
+        if (s < 0) continue;
+        int seen = 0;
+        for (int i = 0; i < n; i++) if (ids[i] == s) seen = 1;
+        if (!seen && n < max) ids[n++] = s;
+    }
+    for (int i = 1; i < n; i++) /* insertion sort, n is tiny */
+        for (int j = i; j > 0 && ids[j - 1] > ids[j]; j--) { long t = ids[j]; ids[j] = ids[j - 1]; ids[j - 1] = t; }
+    if (n == 0) { ids[0] = 0; n = 1; }
+    return n;
+}
+
+int pinning_check(MPI_Comm comm, char *label, size_t len)
+{
+    /* 1. This rank: its one physical core and socket, or -1 if not pinned. */
+    long me[2] = { -1, -1 };
     cpu_set_t set;
     CPU_ZERO(&set);
     if (sched_getaffinity(0, sizeof set, &set) == 0) {
+        int first = 1;
         for (int cpu = 0; cpu < CPU_SETSIZE; cpu++) {
             if (!CPU_ISSET(cpu, &set)) continue;
             const long c = core_of_cpu(cpu);
-            if (first_cpu < 0) { first_cpu = cpu; my_core = c; }
-            else if (c != my_core) { my_core = -1; break; } /* spans 2+ cores */
+            if (first) { me[0] = c; me[1] = socket_of_cpu(cpu); first = 0; }
+            else if (c != me[0]) { me[0] = me[1] = -1; break; } /* spans 2+ cores */
         }
     }
 
-    /* 2. Per node: gather the cores, look for duplicates. */
+    /* 2. Per node: duplicates and ranks per socket. */
     MPI_Comm node;
     int nrank, nsize, rank;
     MPI_Comm_rank(comm, &rank);
     MPI_Comm_split_type(comm, MPI_COMM_TYPE_SHARED, 0, MPI_INFO_NULL, &node);
     MPI_Comm_rank(node, &nrank);
     MPI_Comm_size(node, &nsize);
+    long *all = (nrank == 0) ? malloc((size_t)nsize * 2 * sizeof(long)) : NULL;
+    if (nrank == 0 && !all) test_fatal("malloc failed");
+    MPI_Gather(me, 2, MPI_LONG, all, 2, MPI_LONG, 0, node);
 
-    long *cores = (nrank == 0) ? xmalloc((size_t)nsize * sizeof(long)) : NULL;
-    int  *firsts = (nrank == 0) ? xmalloc((size_t)nsize * sizeof(int)) : NULL;
-    MPI_Gather(&my_core, 1, MPI_LONG, cores, 1, MPI_LONG, 0, node);
-    MPI_Gather(&first_cpu, 1, MPI_INT, firsts, 1, MPI_INT, 0, node);
-
-    int state = 0; /* 0 core, 1 shared, 2 none (max over nodes wins) */
+    int state = 0; /* 0 equal, 1 unequal sockets, 2 shared core, 3 unpinned */
+    char text[256] = "";
     if (nrank == 0) {
-        for (int i = 0; i < nsize && state < 2; i++) {
-            if (cores[i] < 0) { state = 2; break; }
-            for (int j = 0; j < i; j++) if (cores[j] == cores[i]) state = 1;
+        long sock[64];
+        int per[64] = {0};
+        const int ns = node_sockets(sock, 64);
+        for (int i = 0; i < nsize; i++) {
+            if (all[2 * i] < 0) { state = 3; break; }
+            for (int j = 0; j < i; j++)
+                if (all[2 * j] == all[2 * i] && state < 2) state = 2;
+            for (int s = 0; s < ns; s++) if (sock[s] == all[2 * i + 1]) per[s]++;
         }
-        if (rank == 0 && cpus && cpus_len > 0) { /* world rank 0 is node rank 0 of its node */
-            size_t used = 0;
-            cpus[0] = '\0';
-            for (int i = 0; i < nsize && used + 12 < cpus_len; i++)
-                used += (size_t)snprintf(cpus + used, cpus_len - used, i ? " %d" : "%d", firsts[i]);
-        }
+        if (state < 2)
+            for (int s = 1; s < ns; s++) if (per[s] != per[0]) state = 1;
+        size_t used = 0;
+        for (int s = 0; s < ns && used + 12 < sizeof text; s++)
+            used += (size_t)snprintf(text + used, sizeof text - used, s ? "+%d" : "%d", per[s]);
     }
     int worst = 0;
     MPI_Allreduce(&state, &worst, 1, MPI_INT, MPI_MAX, comm);
-    free(cores);
-    free(firsts);
+    if (rank == 0 && label && len > 0) /* world rank 0 is node rank 0 of its node */
+        snprintf(label, len, "%s", worst == 3 ? "unpinned" : worst == 2 ? "shared" : text);
+    free(all);
     MPI_Comm_free(&node);
-    return worst == 0 ? "core" : worst == 1 ? "shared" : "none";
-}
-
-/* ========================================================================= */
-/*  CSV                                                                      */
-/* ========================================================================= */
-
-void csv_append(const TestConfig *c, const ExpOps *ops, const BenchRow *r)
-{
-    FILE *f = fopen(c->csv, "a");
-    if (!f) test_fatal("cannot open %s for writing", c->csv);
-    fseek(f, 0, SEEK_END);
-    if (ftell(f) == 0)
-        fprintf(f, "run_id,experiment,family,method,Nx,Ny,Nz,P,nodes,ranks_per_node,"
-                   "Pr,Pc,grid_map,algorithm,reps,warmup,flush_mb,pinning,cpus_node0,"
-                   "moved_bytes,setup_us,min_us,q1_us,median_us,q3_us,max_us\n");
-
-    const char *gm  = ops->is_pencil ? grid_map_name(c->grid_map) : "-";
-    const char *alg = !strcmp(ops->method, "M4_heffte") ? heffte_algorithm_name(c->algorithm)
-                    : "alltoallw";
-    fprintf(f, "%s,%s,%s,%s,%ld,%ld,%ld,%d,%d,%d,%d,%d,%s,%s,%d,%d,%d,%s,%s,"
-               "%.0f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f\n",
-            c->run_id, c->exp_id, ops->family, ops->method, c->nx, c->ny, c->nz,
-            r->P, r->nodes, r->ranks_per_node, r->Pr, r->Pc, gm, alg,
-            c->reps, c->warmup, c->flush_mb, r->pinning, r->cpus,
-            r->moved_bytes, r->setup_s * 1e6,
-            r->t.min * 1e6, r->t.q1 * 1e6, r->t.median * 1e6, r->t.q3 * 1e6, r->t.max * 1e6);
-    if (fclose(f) != 0) test_fatal("writing %s failed", c->csv);
+    return worst != 0;
 }
