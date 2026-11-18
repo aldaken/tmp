@@ -7,10 +7,10 @@
 #   NS="64 128" jobs/submit.sh S07  only some sizes
 #   PS="2 8" jobs/submit.sh S07 S09  only some rank counts (to add P values to a finished sweep)
 #   OUT=results/scatter jobs/submit.sh leo   write the CSV files to this folder (default: results)
-#   PLACEMENT=1node-compact jobs/submit.sh leo   label for the rank placement, written into the CSV;
-#       the job script spreads ranks over the sockets ("1node-scatter"); if you change the mpirun
-#       flags (MPIRUN_FLAGS), set the label to match, e.g. 1node-compact for --map-by core
-#   NODE=studgpu-node06 jobs/submit.sh leo   always the same machine
+#   MAP_BY=compact jobs/submit.sh leo   rank placement: halves (default: first half of the ranks on socket 0,
+#       second half on socket 1), scatter (alternate) or compact (socket 0 first); the CSV placement
+#       column says which ("1node-halves", ...)
+#   CONSTRAINT=2080ti jobs/submit.sh leo   other node type (default 1080ti: all jobs on the same CPUs)
 #
 # What the cluster allows (measured November 2026):
 #   - 1 node per job on every partition: the plan's "Several nodes" rows cannot run here.
@@ -29,7 +29,9 @@ cd "$(dirname "$0")/.."
 NS=${NS:-"64 128 256 512 1024"}
 PS=${PS:-}                 # e.g. PS="2 8": only these P values (those a row does not list are skipped)
 OUT=${OUT:-results}        # folder for <row>.csv and raw/<row>.csv
-PLACEMENT=${PLACEMENT:-1node-scatter}   # one node, ranks spread over the sockets (see run_list.sbatch)
+MAP_BY=${MAP_BY:-halves}; export MAP_BY   # rank placement over the two sockets: halves, scatter, compact
+PLACEMENT=${PLACEMENT:-1node-${MAP_BY}}   # written into the CSV; follows MAP_BY (see run_list.sbatch)
+CONSTRAINT=${CONSTRAINT:-1080ti}          # GPU/node type: same CPUs for every job (1080ti nodes: Xeon E5-2630 v4)
 TIME_SMALL=${TIME_SMALL:-02:00:00}
 TIME_BIG=${TIME_BIG:-04:00:00}
 BYTES_PER_ELEM=${BYTES_PER_ELEM:-16}     # complex double, as in the Sweep sheet
@@ -118,6 +120,7 @@ submit() {   # tier, run list, sbatch options...
 # default everything runs in the 16-core job. ONE_JOB=0 moves small runs to the dphpc account.
 if [[ ${ONE_JOB} == 1 ]]; then big="${small}${big}"; small=""; fi
 node_opt=(); [[ -n ${NODE} ]] && node_opt=(--nodelist="${NODE}")
+[[ -n ${CONSTRAINT} ]] && node_opt+=(--constraint="${CONSTRAINT}")
 
 submit small "${small}" --account=dphpc --ntasks=4 --time="${TIME_SMALL}" "${node_opt[@]}"
 submit big   "${big}"   --account=dphpc_4gpu --gpus=4 --ntasks=16 --time="${TIME_BIG}" "${node_opt[@]}"
