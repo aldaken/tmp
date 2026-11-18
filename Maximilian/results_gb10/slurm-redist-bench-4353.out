@@ -1,0 +1,151 @@
+job 4353 on studgpu-spark01.inf.ethz.ch, 20 usable CPUs
+mpirun (Open MPI) 4.1.6
+rm -rf bin build
+mkdir -p bin
+mpicc -I. -Itest -D_POSIX_C_SOURCE=200809L -DEXP_AS_LIBRARY -O2 -g -std=c11 -Wall -Wextra test/driver.c test/test_helpers.c common.c test/ops_slab_zy.c exp_slab_zy_m3.c -o bin/test_slab_zy  -lm
+mkdir -p bin
+mpicc -I. -Itest -D_POSIX_C_SOURCE=200809L -DEXP_AS_LIBRARY -O2 -g -std=c11 -Wall -Wextra test/driver.c test/test_helpers.c common.c test/ops_slab_zx.c exp_slab_zx_m3.c -o bin/test_slab_zx  -lm
+mkdir -p bin
+mpicc -I. -Itest -D_POSIX_C_SOURCE=200809L -DEXP_AS_LIBRARY -O2 -g -std=c11 -Wall -Wextra test/driver.c test/test_helpers.c common.c test/ops_pencil_m3.c exp_p05_06.c -o bin/test_pencil_m3  -lm
+mkdir -p build/heffte
+mpicc -I. -Itest -D_POSIX_C_SOURCE=200809L -O2 -g -std=c11 -Wall -Wextra -c test/driver.c -o build/heffte/driver.o
+mkdir -p build/heffte
+mpicc -I. -Itest -D_POSIX_C_SOURCE=200809L -O2 -g -std=c11 -Wall -Wextra -c test/test_helpers.c -o build/heffte/test_helpers.o
+mkdir -p build/heffte
+mpicc -I. -Itest -D_POSIX_C_SOURCE=200809L -O2 -g -std=c11 -Wall -Wextra -c test/ops_pencil_heffte.c -o build/heffte/ops_pencil_heffte.o
+mkdir -p build/heffte
+mpicc -I. -Itest -D_POSIX_C_SOURCE=200809L -O2 -g -std=c11 -Wall -Wextra -c common.c -o build/heffte/common.o
+if [ -z "/home/maurem/opt/heffte-aarch64" ]; then
+echo "P07/P08 need heFFTe: make ... HEFFTE=/path/to/heffte/install" >&2; exit 1
+fi
+mkdir -p build/heffte
+mpicxx -I. -I/home/maurem/opt/heffte-aarch64/include -DEXP_AS_LIBRARY -O2 -g -std=c++17 -Wall -Wextra -c exp_p07_08.cpp -o build/heffte/exp_p07_08.o
+=== check slab z->y M3 (nodes=1) ===
+  P=2   16x12x10   ok
+  P=2   7x5x9      ok
+  P=2   8x8x2      ok
+  P=2   1x13x13    ok
+  P=2   33x17x5    ok
+  P=4   16x12x10   ok
+  P=4   7x5x9      ok
+  P=4   8x8x2      ok
+  P=4   1x13x13    ok
+  P=4   33x17x5    ok
+  P=8   16x12x10   ok
+  P=8   7x5x9      ok
+  P=8   8x8x2      ok
+  P=8   1x13x13    ok
+  P=8   33x17x5    ok
+=== check slab z->x M3 (nodes=1) ===
+  P=2   16x12x10   ok
+  P=2   7x5x9      ok
+  P=2   8x8x2      ok
+  P=2   1x13x13    ok
+  P=2   33x17x5    ok
+  P=4   16x12x10   ok
+  P=4   7x5x9      ok
+  P=4   8x8x2      ok
+  P=4   1x13x13    ok
+  P=4   33x17x5    ok
+  P=8   16x12x10   ok
+  P=8   7x5x9      ok
+  P=8   8x8x2      ok
+  P=8   1x13x13    ok
+  P=8   33x17x5    ok
+=== check pencil x->y M3 (nodes=1) ===
+  P=2   16x12x10   ok
+  P=2   7x5x9      ok
+  P=2   8x8x2      ok
+  P=2   1x13x13    ok
+  P=2   33x17x5    ok
+  P=4   16x12x10   ok
+  P=4   7x5x9      ok
+  P=4   8x8x2      ok
+  P=4   1x13x13    ok
+  P=4   33x17x5    ok
+  P=8   16x12x10   ok
+  P=8   7x5x9      ok
+  P=8   8x8x2      ok
+  P=8   1x13x13    ok
+  P=8   33x17x5    ok
+=== check pencil x->y heFFTe alltoallv (nodes=1) ===
+  P=2   16x12x10   ok
+  P=2   7x5x9      ok
+  P=2   8x8x2      ok
+  P=2   1x13x13    ok
+  P=2   33x17x5    ok
+  P=4   16x12x10   ok
+  P=4   7x5x9      ok
+  P=4   8x8x2      ok
+  P=4   1x13x13    ok
+  P=4   33x17x5    ok
+  P=8   16x12x10   ok
+  P=8   7x5x9      ok
+  P=8   8x8x2      ok
+  P=8   1x13x13    ok
+  P=8   33x17x5    ok
+=== S05 -> /home/maurem/DPHPC_Project/Maximilian/results/S05.csv (nodes=1, reps=50, warmup=5, flush=0MiB) ===
+  64x64x64 P=2 done
+  64x64x64 P=4 done
+  64x64x64 P=8 done
+  128x128x128 P=2 done
+  128x128x128 P=4 done
+  128x128x128 P=8 done
+  256x256x256 P=2 done
+  256x256x256 P=4 done
+  256x256x256 P=8 done
+  512x512x512 P=2 done
+  512x512x512 P=4 done
+  512x512x512 P=8 done
+  1024x1024x1024 [skip] slab_zy 1024x1024x1024 P=2: a local buffer exceeds 2 GiB (int offsets of MPI_Alltoallw)
+  1024x1024x1024 [skip] slab_zy 1024x1024x1024 P=4: a local buffer exceeds 2 GiB (int offsets of MPI_Alltoallw)
+  1024x1024x1024 P=8 done
+=== S11 -> /home/maurem/DPHPC_Project/Maximilian/results/S11.csv (nodes=1, reps=50, warmup=5, flush=0MiB) ===
+  64x64x64 P=2 done
+  64x64x64 P=4 done
+  64x64x64 P=8 done
+  128x128x128 P=2 done
+  128x128x128 P=4 done
+  128x128x128 P=8 done
+  256x256x256 P=2 done
+  256x256x256 P=4 done
+  256x256x256 P=8 done
+  512x512x512 P=2 done
+  512x512x512 P=4 done
+  512x512x512 P=8 done
+  1024x1024x1024 [skip] slab_zx 1024x1024x1024 P=2: a local buffer exceeds 2 GiB (int offsets of MPI_Alltoallw)
+  1024x1024x1024 [skip] slab_zx 1024x1024x1024 P=4: a local buffer exceeds 2 GiB (int offsets of MPI_Alltoallw)
+  1024x1024x1024 P=8 done
+=== P05 -> /home/maurem/DPHPC_Project/Maximilian/results/P05.csv (nodes=1, reps=50, warmup=5, flush=0MiB) ===
+  64x64x64 P=2 done
+  64x64x64 P=4 done
+  64x64x64 P=8 done
+  128x128x128 P=2 done
+  128x128x128 P=4 done
+  128x128x128 P=8 done
+  256x256x256 P=2 done
+  256x256x256 P=4 done
+  256x256x256 P=8 done
+  512x512x512 P=2 done
+  512x512x512 P=4 done
+  512x512x512 P=8 done
+  1024x1024x1024 [skip] pencil_xy 1024x1024x1024 P=2: a local buffer exceeds 2 GiB (int offsets of MPI_Alltoallw)
+  1024x1024x1024 [skip] pencil_xy 1024x1024x1024 P=4: a local buffer exceeds 2 GiB (int offsets of MPI_Alltoallw)
+  1024x1024x1024 P=8 done
+=== P07 -> /home/maurem/DPHPC_Project/Maximilian/results/P07.csv (nodes=1, reps=50, warmup=5, flush=0MiB) ===
+  64x64x64 P=2 done
+  64x64x64 P=4 done
+  64x64x64 P=8 done
+  128x128x128 P=2 done
+  128x128x128 P=4 done
+  128x128x128 P=8 done
+  256x256x256 P=2 done
+  256x256x256 P=4 done
+  256x256x256 P=8 done
+  512x512x512 P=2 done
+  512x512x512 P=4 done
+  512x512x512 P=8 done
+  1024x1024x1024 P=2 done
+  1024x1024x1024 P=4 done
+  1024x1024x1024 P=8 done
+done - results in /home/maurem/DPHPC_Project/Maximilian/results/
