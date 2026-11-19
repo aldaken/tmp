@@ -175,6 +175,6 @@ int pencilxy_plan_create(const Pencil *g, PencilPlan *plan);
 void pencil_plan_destroy(PencilPlan *plan);
 
 /** The exchange: a single MPI_Alltoallw on the row communicator. */
-void pencil_exchange(const PencilPlan *plan, const double *src, double *dst);
+void pencil_exchange(const PencilPlan *plan, const elem_t *src, elem_t *dst);
 
 #endif /* EXP_PENCIL_H */

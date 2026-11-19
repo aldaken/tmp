@@ -143,7 +143,7 @@ def offsets(k, span=0.64):
 
 def measure(iters):
     n = f"{iters} runs" if iters else "all runs"
-    return ("Measured: time of one redistribution of an N³ cube of doubles (8 bytes each) on one node, "
+    return ("Measured: time of one redistribution of an N³ cube of complex doubles (16 bytes each) on one node, "
             f"P/2 ranks per socket; slowest rank, {n}.\n"
             "Box: quartiles. Whiskers: fastest and slowest run. Dot: median, connected per series.")
 

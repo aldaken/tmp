@@ -43,16 +43,16 @@
  *  SEND to (0,1)  (its x-range is {2,3}, so nx_q = 2, x0_q = 2):
  *      the right half of each of the 4 local (z,y) rows; rows are Nx = 4
  *      apart, also across the z-plane boundary, because a z-plane is ny_loc
- *      whole rows -> vector(count 4, blocklen 2, stride 4), offset 2*8 = 16 B.
+ *      whole rows -> vector(count 4, blocklen 2, stride 4), offset 2*16 = 32 B.
  *
  *  RECEIVE from (0,1)  (its y-range is {2,3}, so ny_q = 2, y0_q = 2):
- *      per z-plane the block is ny_q * nx_loc = 4 CONTIGUOUS doubles (Y_q is a
+ *      per z-plane the block is ny_q * nx_loc = 4 CONTIGUOUS elements (Y_q is a
  *      contiguous y-range and I own all nx_loc columns); planes are
- *      Ny * nx_loc = 8 apart -> vector(2, 4, 8), offset y0_q*nx_loc*8 = 32 B.
+ *      Ny * nx_loc = 8 apart -> vector(2, 4, 8), offset y0_q*nx_loc*16 = 64 B.
  *
  *  Both sides therefore need a derived type. That is the difference to the
  *  slab experiments, where the receive block was one contiguous run and
- *  MPI_DOUBLE with a plain count was enough.
+ *  ELEM_MPI with a plain count was enough.
  */
 #include "exp_pencil.h"
 
@@ -117,21 +117,21 @@ size_t pencilxy_dst_elems(const Pencil *g)
  *                     blocklen = nx_q,             q's part of a row
  *                     stride   = Nx )              distance of two rows
  *    count  = 1
- *    offset = x0_q * sizeof(double)
+ *    offset = x0_q * sizeof(elem_t)
  *
  *  RECEIVE from q:
  *    type   = vector( count    = nz_loc,
  *                     blocklen = ny_q * nx_loc,    contiguous per z-plane
  *                     stride   = Ny * nx_loc )
  *    count  = 1
- *    offset = y0_q * nx_loc * sizeof(double)
+ *    offset = y0_q * nx_loc * sizeof(elem_t)
  *
  *  Both types are deliberately FLAT: the two axes that are fully covered are
  *  folded into one count (z and y on the send side) or into the blocklength
  *  (y and x on the receive side). A nested two-level type would describe the
  *  same bytes but makes the datatype engine walk an extra level per block.
  *
- *  Type signature: sender (r,c') emits nz_loc * ny_c' * nx_c doubles, receiver
+ *  Type signature: sender (r,c') emits nz_loc * ny_c' * nx_c elements, receiver
  *  (r,c) expects nz_loc * ny_c' * nx_c, and both walk them as (z, y, x) with x
  *  innermost. nz_loc is shared by the whole row, which is why it is not
  *  indexed by q.
@@ -145,10 +145,10 @@ int pencilxy_plan_create(const Pencil *g, PencilPlan *pp)
      * displacement may reach 2 GiB. The displacement bounds are checked
      * separately because they are still computed on an empty rank, where the
      * buffer sizes are 0. */
-    const size_t src_bytes = pencilxy_src_elems(g) * sizeof(double);
-    const size_t dst_bytes = pencilxy_dst_elems(g) * sizeof(double);
-    const size_t sdisp_max = (size_t)g->Nx * sizeof(double);
-    const size_t rdisp_max = (size_t)g->Ny * (size_t)g->nx_loc * sizeof(double);
+    const size_t src_bytes = pencilxy_src_elems(g) * sizeof(elem_t);
+    const size_t dst_bytes = pencilxy_dst_elems(g) * sizeof(elem_t);
+    const size_t sdisp_max = (size_t)g->Nx * sizeof(elem_t);
+    const size_t rdisp_max = (size_t)g->Ny * (size_t)g->nx_loc * sizeof(elem_t);
     if (src_bytes > (size_t)INT_MAX || dst_bytes > (size_t)INT_MAX ||
         sdisp_max > (size_t)INT_MAX || rdisp_max > (size_t)INT_MAX)
         return 1;
@@ -176,30 +176,30 @@ int pencilxy_plan_create(const Pencil *g, PencilPlan *pp)
             MPI_Type_vector((int)(g->nz_loc * g->ny_loc), /* count            */
                             (int)nx_q,                    /* blocklen (elems) */
                             (int)g->Nx,                   /* stride (elems)   */
-                            MPI_DOUBLE, &pl->sendtypes[q]);
+                            ELEM_MPI, &pl->sendtypes[q]);
             MPI_Type_commit(&pl->sendtypes[q]);
             pl->sendcounts[q]    = 1;
             pl->owns_sendtype[q] = 1;
         } else { /* empty source or empty destination range */
-            pl->sendtypes[q]  = MPI_DOUBLE;
+            pl->sendtypes[q]  = ELEM_MPI;
             pl->sendcounts[q] = 0;
         }
-        pl->sdispls[q] = (int)(x0_q * (long)sizeof(double));
+        pl->sdispls[q] = (int)(x0_q * (long)sizeof(elem_t));
 
         /* ---- receive from q ---- */
         if (g->nz_loc > 0 && ny_q > 0 && g->nx_loc > 0) {
             MPI_Type_vector((int)g->nz_loc,
                             (int)(ny_q * g->nx_loc),
                             (int)(g->Ny * g->nx_loc),
-                            MPI_DOUBLE, &pl->recvtypes[q]);
+                            ELEM_MPI, &pl->recvtypes[q]);
             MPI_Type_commit(&pl->recvtypes[q]);
             pl->recvcounts[q]    = 1;
             pp->owns_recvtype[q] = 1;
         } else { /* nothing arrives from q */
-            pl->recvtypes[q]  = MPI_DOUBLE;
+            pl->recvtypes[q]  = ELEM_MPI;
             pl->recvcounts[q] = 0;
         }
-        pl->rdispls[q] = (int)(y0_q * g->nx_loc * (long)sizeof(double));
+        pl->rdispls[q] = (int)(y0_q * g->nx_loc * (long)sizeof(elem_t));
     }
     return 0;
 }
@@ -216,7 +216,7 @@ void pencil_plan_destroy(PencilPlan *pp)
     plan_destroy(&pp->ex);
 }
 
-void pencil_exchange(const PencilPlan *pp, const double *src, double *dst)
+void pencil_exchange(const PencilPlan *pp, const elem_t *src, elem_t *dst)
 {
     slab_exchange(&pp->ex, src, dst); /* one MPI_Alltoallw on the row comm */
 }
@@ -284,10 +284,10 @@ int main(int argc, char **argv)
         MPI_Abort(MPI_COMM_WORLD, 1);
     }
 
-    const size_t src_bytes = pencilxy_src_elems(&g) * sizeof(double);
-    const size_t dst_bytes = pencilxy_dst_elems(&g) * sizeof(double);
-    double *src = slab_alloc(src_bytes);
-    double *dst = slab_alloc(dst_bytes);
+    const size_t src_bytes = pencilxy_src_elems(&g) * sizeof(elem_t);
+    const size_t dst_bytes = pencilxy_dst_elems(&g) * sizeof(elem_t);
+    elem_t *src = slab_alloc(src_bytes);
+    elem_t *dst = slab_alloc(dst_bytes);
     /* Touch the pages once (first touch): page faults do not belong in the exchange. */
     memset(src, 0, src_bytes);
     memset(dst, 0, dst_bytes);

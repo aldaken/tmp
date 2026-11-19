@@ -77,10 +77,10 @@ typedef struct {
     /** Geometry + plan. 0 = ok, 1 = cannot run (skip_reason says why),
      *  2 = grid not possible for this P. Collective over MPI_COMM_WORLD. */
     int    (*setup)(ExpCtx *);
-    void   (*fill_src)(const ExpCtx *, double *src);
+    void   (*fill_src)(const ExpCtx *, elem_t *src);
     /** Number of wrong destination elements on this rank. */
-    long   (*verify_dst)(const ExpCtx *, const double *dst);
-    void   (*exchange)(const ExpCtx *, const double *src, double *dst);
+    long   (*verify_dst)(const ExpCtx *, const elem_t *dst);
+    void   (*exchange)(const ExpCtx *, const elem_t *src, elem_t *dst);
     /** Bytes this rank sends to OTHER ranks. */
     long   (*bytes_sent)(const ExpCtx *);
     /** Number of OTHER ranks this rank sends a non-empty block to. */
@@ -97,10 +97,15 @@ extern const ExpOps EXP_OPS;
 /*  Reference data                                                           */
 /* ========================================================================= */
 
-/** Unique value of global element (x,y,z): linear index + 1 (exact up to 2^53). */
-static inline double ref_value(long x, long y, long z, long Nx, long Ny)
+/**
+ * Unique value of global element (x,y,z): real part = linear index + 1,
+ * imaginary part = -(linear index + 1). A lost or swapped half of a 16-byte
+ * element therefore shows up as a mismatch. Exact up to 2^53.
+ */
+static inline elem_t ref_value(long x, long y, long z, long Nx, long Ny)
 {
-    return (double)((z * Ny + y) * Nx + x) + 1.0;
+    const double v = (double)((z * Ny + y) * Nx + x) + 1.0;
+    return CMPLX(v, -v);
 }
 
 /**
@@ -108,10 +113,10 @@ static inline double ref_value(long x, long y, long z, long Nx, long Ny)
  * (x0, y0, z0) - every source and destination layout of the project is such a
  * box, only the box differs.
  */
-void box_fill(double *buf, long x0, long nx, long y0, long ny, long z0, long nz,
+void box_fill(elem_t *buf, long x0, long nx, long y0, long ny, long z0, long nz,
               long Nx, long Ny);
 /** Counts elements of such a box that differ from ref_value(). */
-long box_verify(const double *buf, long x0, long nx, long y0, long ny,
+long box_verify(const elem_t *buf, long x0, long nx, long y0, long ny,
                 long z0, long nz, long Nx, long Ny);
 
 /** Pencil grid for P: 0 = ok, 1 = not possible (GRID_SQUARE and P no square). */

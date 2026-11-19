@@ -23,7 +23,7 @@ void plan_destroy(ExchangePlan *pl)
 }
 
 /** The actual exchange: a single collective call, no manual packing. */
-void slab_exchange(const ExchangePlan *pl, const double *src, double *dst)
+void slab_exchange(const ExchangePlan *pl, const elem_t *src, elem_t *dst)
 {
     MPI_Alltoallw(src, pl->sendcounts, pl->sdispls, pl->sendtypes,
                   dst, pl->recvcounts, pl->rdispls, pl->recvtypes, pl->comm);

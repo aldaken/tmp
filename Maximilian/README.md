@@ -1,6 +1,7 @@
 # Tensor redistribution benchmark (MPI)
 
-Redistributes a 3D tensor of `double` (row-major, x fastest) between two block
+Redistributes a 3D tensor of `complex double` (16 bytes per element, type
+`elem_t` in `common.h`; row-major, x fastest) between two block
 decompositions and measures how long the exchange takes.
 
 | ID | Family | Step | Method | Nodes |
