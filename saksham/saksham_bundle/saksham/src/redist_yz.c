@@ -52,6 +52,14 @@ void yz_transpose(const void *in, void *out);
 void yz_finalize(void);
 #endif
 
+#ifdef USE_COSTA
+/* costa_wrap.cpp: COSTA (eth-cscs/COSTA) with the same boxes as M1-M3. Tensor viewed as an N x N^2 matrix
+ * (row = z, column = y*N + x); layouts built once in costa_setup, one redistribution per costa_run. */
+void *costa_setup(long N, int P, int rank, const box_t *src, const box_t *dst, void *in, void *out, MPI_Comm comm);
+void costa_run(void *plan);
+void costa_free(void *plan);
+#endif
+
 static long box_count(box_t b)
 {
     if (b.x1 <= b.x0 || b.y1 <= b.y0 || b.z1 <= b.z0) return 0;
@@ -191,11 +199,11 @@ static void median_ci(double *v, int n, double *med, double *lo, double *hi)
 static void usage(void)
 {
     fprintf(stderr,
-        "usage: redist_yz --case ypencil_zpencil|block_zslab --method alltoallw|alltoallv|p2p|library -N n\n"
+        "usage: redist_yz --case ypencil_zpencil|block_zslab --method alltoallw|alltoallv|p2p|library|costa -N n\n"
         "              [--pgrid px,pc]     pencil grid, pc = partners (default: near-square)\n"
         "              [--grid gx,gy,gz]   3D block grid (block case, default: near-cubic)\n"
         "              [--warmup 10] [--iters 50] [--id P15] [--placement 1node|nodes]\n"
-        "              [--csv results.csv] [--raw raw.csv]\n");
+        "              [--csv results.csv] [--raw raw.csv] [--setup setup.csv]\n");
 }
 
 static void default_grid3(int P, int g[3])
@@ -213,8 +221,10 @@ int main(int argc, char **argv)
     MPI_Comm_size(MPI_COMM_WORLD, &P);
 
     const char *cas = NULL, *method = NULL, *id = "", *placement = "", *csv = NULL, *raw = NULL;
+    const char *setupf = NULL;   /* optional: one-off setup cost (M3 datatypes, M4 library init) */
     long N = 0;
     int warmup = 10, iters = 50, g[3] = { 0, 0, 0 }, px = 0, pc = 0;
+    double setup_us = 0;
 
     for (int i = 1; i < argc; i++) {
         const char *a = argv[i], *v = (i + 1 < argc) ? argv[i + 1] : NULL;
@@ -230,6 +240,7 @@ int main(int argc, char **argv)
         else if (!strcmp(a, "--placement")) placement = v;
         else if (!strcmp(a, "--csv"))       csv = v;
         else if (!strcmp(a, "--raw"))       raw = v;
+        else if (!strcmp(a, "--setup"))     setupf = v;
         else { if (rank == 0) usage(); MPI_Abort(MPI_COMM_WORLD, 1); }
         i++;
     }
@@ -240,10 +251,17 @@ int main(int argc, char **argv)
     int is_v   = method && !strcmp(method, "alltoallv");
     int is_p2p = method && !strcmp(method, "p2p");
     int is_lib = method && !strcmp(method, "library");
-    if ((!is_pencil && !is_block) || !(is_w || is_v || is_p2p || is_lib) || N <= 0 || iters < 1) {
+    int is_costa = method && !strcmp(method, "costa");
+    if ((!is_pencil && !is_block) || !(is_w || is_v || is_p2p || is_lib || is_costa) || N <= 0 || iters < 1) {
         if (rank == 0) usage();
         MPI_Abort(MPI_COMM_WORLD, 1);
     }
+#ifndef USE_COSTA
+    if (is_costa) {
+        if (rank == 0) fprintf(stderr, "built without COSTA: use the redist_yz_costa binary\n");
+        MPI_Abort(MPI_COMM_WORLD, 1);
+    }
+#endif
 #ifndef USE_2DECOMP
     if (is_lib) {
         if (rank == 0) fprintf(stderr, "built without 2DECOMP&FFT: use the redist_yz_lib binary\n");
@@ -254,7 +272,7 @@ int main(int argc, char **argv)
         if (rank == 0) fprintf(stderr, "--method library only exists for ypencil_zpencil\n");
         MPI_Abort(MPI_COMM_WORLD, 1);
     }
-    int no_pack = is_w || is_lib;   /* MPI or the library packs internally */
+    int no_pack = is_w || is_lib || is_costa;   /* MPI or the library packs internally */
 
     /* ---- layouts for every world rank ---- */
     box_t *src = malloc(P * sizeof(box_t)), *dst = malloc(P * sizeof(box_t));
@@ -285,8 +303,11 @@ int main(int argc, char **argv)
             /* 2DECOMP: y-pencils split x by p_row and z by p_col; z-pencils split x by p_row and
              * y by p_col. So p_row = px, p_col = pc, and y->z exchanges among pc ranks, as above. */
             int ys[3], ysz[3], zs[3], zsz[3];
+            MPI_Barrier(MPI_COMM_WORLD);
+            double ts = MPI_Wtime();
             yz_init((int)N, (int)N, (int)N, px, pc);
             yz_boxes(ys, ysz, zs, zsz);
+            setup_us = 1e6 * (MPI_Wtime() - ts);
             box_t my_src = { ys[0] - 1, ys[0] - 1 + ysz[0], ys[1] - 1, ys[1] - 1 + ysz[1], ys[2] - 1, ys[2] - 1 + ysz[2] };
             box_t my_dst = { zs[0] - 1, zs[0] - 1 + zsz[0], zs[1] - 1, zs[1] - 1 + zsz[1], zs[2] - 1, zs[2] - 1 + zsz[2] };
             MPI_Allgather(&my_src, 6, MPI_LONG, src, 6, MPI_LONG, MPI_COMM_WORLD);
@@ -358,7 +379,6 @@ int main(int argc, char **argv)
     /* ---- M3: one subarray type per non-empty partner, built once ---- */
     MPI_Datatype *stype = NULL, *rtype = NULL;
     int *wscount = NULL, *wrcount = NULL, *wdispl = NULL;
-    double setup_us = 0;
     if (is_w) {
         double ts = MPI_Wtime();
         stype = malloc(C * sizeof(MPI_Datatype)); rtype = malloc(C * sizeof(MPI_Datatype));
@@ -372,6 +392,17 @@ int main(int argc, char **argv)
         }
         setup_us = 1e6 * (MPI_Wtime() - ts);
     }
+
+    /* ---- COSTA: both layouts built once from the same boxes as M1-M3 ---- */
+    void *costa_plan = NULL;
+#ifdef USE_COSTA
+    if (is_costa) {
+        MPI_Barrier(MPI_COMM_WORLD);
+        double ts = MPI_Wtime();
+        costa_plan = costa_setup(N, P, rank, src, dst, in, out, MPI_COMM_WORLD);
+        setup_us = 1e6 * (MPI_Wtime() - ts);
+    }
+#endif
 
     MPI_Request *req = malloc(2 * C * sizeof(MPI_Request));
     double *t = malloc(4 * (size_t)iters * sizeof(double));   /* pack, exch, unpack, total */
@@ -389,6 +420,12 @@ int main(int argc, char **argv)
             t1 = t0;
 #ifdef USE_2DECOMP
             yz_transpose(in, out);
+#endif
+            t2 = t3 = MPI_Wtime();
+        } else if (is_costa) {
+            t1 = t0;
+#ifdef USE_COSTA
+            costa_run(costa_plan);
 #endif
             t2 = t3 = MPI_Wtime();
         } else {
@@ -488,6 +525,19 @@ int main(int argc, char **argv)
         fputs(header, stdout);
         fputs(line, stdout);
         if (is_w) fprintf(stderr, "datatype setup (slowest rank, not in timings): %.1f us\n", max_setup);
+        if (is_lib) fprintf(stderr, "library init (slowest rank, not in timings): %.1f us\n", max_setup);
+        if (is_costa) fprintf(stderr, "COSTA layout setup (slowest rank, not in timings): %.1f us\n", max_setup);
+        if (setupf) {   /* M1/M2 have no one-off setup: 0 */
+            FILE *f = fopen(setupf, "r");
+            int fresh = (f == NULL);
+            if (f) fclose(f);
+            f = fopen(setupf, "a");
+            if (f) {
+                if (fresh) fputs("id,case,method,N,P,placement,setup_us\n", f);
+                fprintf(f, "%s,%s,%s,%ld,%d,%s,%.3f\n", id, cas, method, N, P, placement, max_setup);
+                fclose(f);
+            }
+        }
         if (all_errors) fprintf(stderr, "ERROR: %ld wrong values after redistribution\n", all_errors);
         free(col);
     }
@@ -503,6 +553,10 @@ int main(int argc, char **argv)
 #ifdef USE_2DECOMP
     if (is_lib) yz_finalize();
 #endif
+#ifdef USE_COSTA
+    if (is_costa) costa_free(costa_plan);
+#endif
+    (void)costa_plan;
     free(src); free(dst); free(peer); free(sbox); free(rbox);
     free(scount); free(sdispl); free(rcount); free(rdispl);
     free(in); free(out); free(sbuf); free(rbuf); free(req); free(t); free(tmax);
