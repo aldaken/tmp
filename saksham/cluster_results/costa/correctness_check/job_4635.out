@@ -1,0 +1,28 @@
+host=studgpu-node06.inf.ethz.ch job=4635
+COSTA layout setup (slowest rank, not in timings): 62.8 us
+COSTA layout setup (slowest rank, not in timings): 69.5 us
+COSTA layout setup (slowest rank, not in timings): 62.3 us
+COSTA layout setup (slowest rank, not in timings): 52.7 us
+COSTA layout setup (slowest rank, not in timings): 139.7 us
+COSTA layout setup (slowest rank, not in timings): 117.4 us
+COSTA layout setup (slowest rank, not in timings): 241.5 us
+COSTA layout setup (slowest rank, not in timings): 382.3 us
+COSTA layout setup (slowest rank, not in timings): 277.4 us
+COSTA layout setup (slowest rank, not in timings): 313.4 us
+COSTA layout setup (slowest rank, not in timings): 271.0 us
+COSTA layout setup (slowest rank, not in timings): 374.9 us
+=== results
+case,method,N,P,from_grid,exchange_us,correct
+ypencil_zpencil,costa,16,2,1x2,40.037,yes
+ypencil_zpencil,costa,64,2,1x2,2102.233,yes
+ypencil_zpencil,costa,16,4,2x2,25.627,yes
+ypencil_zpencil,costa,64,4,2x2,380.727,yes
+ypencil_zpencil,costa,16,8,2x4,20.369,yes
+ypencil_zpencil,costa,64,8,2x4,266.363,yes
+ypencil_zpencil,costa,16,16,4x4,42.876,yes
+ypencil_zpencil,costa,64,16,4x4,313.937,yes
+ypencil_zpencil,costa,16,16,2x8,43.607,yes
+ypencil_zpencil,costa,64,16,2x8,340.059,yes
+ypencil_zpencil,costa,16,16,8x2,35.730,yes
+ypencil_zpencil,costa,64,16,8x2,319.408,yes
+block_zslab,costa,64,16,2x2x4,430.630,yes

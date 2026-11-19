@@ -1,0 +1,41 @@
+host=studgpu-node06.inf.ethz.ch job=4634 date=2026-11-19T19:44:36+01:00
+=== YZ-M1 P=2 N=512 grid 1,2
+PASS eval/rankfiles/half_p2.plan | ranks seen 2 of 2 | wrong socket: none | shared cores: no
+=== YZ-M2 P=2 N=512 grid 1,2
+PASS eval/rankfiles/half_p2.plan | ranks seen 2 of 2 | wrong socket: none | shared cores: no
+=== P15 P=2 N=512 grid 1,2
+PASS eval/rankfiles/half_p2.plan | ranks seen 2 of 2 | wrong socket: none | shared cores: no
+=== P17 P=2 N=512 grid 1,2
+PASS eval/rankfiles/half_p2.plan | ranks seen 2 of 2 | wrong socket: none | shared cores: no
+P=2 N=512 bytes/rank=1073741824 copy=127906.6 us  8.39 GB/s per rank
+=== YZ-M1 P=4 N=512 grid 2,2
+PASS eval/rankfiles/half_p4.plan | ranks seen 4 of 4 | wrong socket: none | shared cores: no
+=== YZ-M2 P=4 N=512 grid 2,2
+PASS eval/rankfiles/half_p4.plan | ranks seen 4 of 4 | wrong socket: none | shared cores: no
+=== P15 P=4 N=512 grid 2,2
+PASS eval/rankfiles/half_p4.plan | ranks seen 4 of 4 | wrong socket: none | shared cores: no
+=== P17 P=4 N=512 grid 2,2
+PASS eval/rankfiles/half_p4.plan | ranks seen 4 of 4 | wrong socket: none | shared cores: no
+P=4 N=512 bytes/rank=536870912 copy=58882.7 us  9.12 GB/s per rank
+=== YZ-M1 P=8 N=512 grid 2,4
+PASS eval/rankfiles/half_p8.plan | ranks seen 8 of 8 | wrong socket: none | shared cores: no
+=== YZ-M2 P=8 N=512 grid 2,4
+PASS eval/rankfiles/half_p8.plan | ranks seen 8 of 8 | wrong socket: none | shared cores: no
+=== P15 P=8 N=512 grid 2,4
+PASS eval/rankfiles/half_p8.plan | ranks seen 8 of 8 | wrong socket: none | shared cores: no
+=== P17 P=8 N=512 grid 2,4
+PASS eval/rankfiles/half_p8.plan | ranks seen 8 of 8 | wrong socket: none | shared cores: no
+P=8 N=512 bytes/rank=268435456 copy=46639.9 us  5.76 GB/s per rank
+=== YZ-M1 P=16 N=512 grid 4,4
+PASS eval/rankfiles/half_p16.plan | ranks seen 16 of 16 | wrong socket: none | shared cores: no
+=== YZ-M2 P=16 N=512 grid 4,4
+PASS eval/rankfiles/half_p16.plan | ranks seen 16 of 16 | wrong socket: none | shared cores: no
+=== P15 P=16 N=512 grid 4,4
+PASS eval/rankfiles/half_p16.plan | ranks seen 16 of 16 | wrong socket: none | shared cores: no
+=== P17 P=16 N=512 grid 4,4
+PASS eval/rankfiles/half_p16.plan | ranks seen 16 of 16 | wrong socket: none | shared cores: no
+P=16 N=512 bytes/rank=134217728 copy=46234.6 us  2.90 GB/s per rank
+=== correctness
+      1 correct
+     16 yes
+=== done 2026-11-19T19:48:35+01:00

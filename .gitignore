@@ -56,3 +56,15 @@ djordje/!**.py
 # Leo's outdated datasets (unpinned, compact, scatter)
 !leo/old_results/*/*.csv
 !leo/old_results/*/raw/*.csv
+
+
+# Keep only Saksham's selected benchmark results
+!saksham/cluster_results/
+!saksham/cluster_results/2decomp/
+!saksham/cluster_results/2decomp/**
+!saksham/cluster_results/costa/
+!saksham/cluster_results/costa/**
+!saksham/plots/
+
+# Exclude archived results and plots
+saksham/cluster_results/archive/

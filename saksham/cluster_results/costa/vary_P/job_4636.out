@@ -1,0 +1,85 @@
+host=studgpu-node06.inf.ethz.ch job=4636 date=2026-11-19T20:29:57+01:00
+=== YZ-M1 P=16 N=16
+PASS eval/rankfiles/half_p16.plan | ranks seen 16 of 16 | wrong socket: none | shared cores: no
+=== YZ-M2 P=16 N=16
+PASS eval/rankfiles/half_p16.plan | ranks seen 16 of 16 | wrong socket: none | shared cores: no
+=== P15 P=16 N=16
+PASS eval/rankfiles/half_p16.plan | ranks seen 16 of 16 | wrong socket: none | shared cores: no
+=== COSTA P=16 N=16
+PASS eval/rankfiles/half_p16.plan | ranks seen 16 of 16 | wrong socket: none | shared cores: no
+=== YZ-M1 P=16 N=32
+PASS eval/rankfiles/half_p16.plan | ranks seen 16 of 16 | wrong socket: none | shared cores: no
+=== YZ-M2 P=16 N=32
+PASS eval/rankfiles/half_p16.plan | ranks seen 16 of 16 | wrong socket: none | shared cores: no
+=== P15 P=16 N=32
+PASS eval/rankfiles/half_p16.plan | ranks seen 16 of 16 | wrong socket: none | shared cores: no
+=== COSTA P=16 N=32
+PASS eval/rankfiles/half_p16.plan | ranks seen 16 of 16 | wrong socket: none | shared cores: no
+=== YZ-M1 P=16 N=64
+PASS eval/rankfiles/half_p16.plan | ranks seen 16 of 16 | wrong socket: none | shared cores: no
+=== YZ-M2 P=16 N=64
+PASS eval/rankfiles/half_p16.plan | ranks seen 16 of 16 | wrong socket: none | shared cores: no
+=== P15 P=16 N=64
+PASS eval/rankfiles/half_p16.plan | ranks seen 16 of 16 | wrong socket: none | shared cores: no
+=== COSTA P=16 N=64
+PASS eval/rankfiles/half_p16.plan | ranks seen 16 of 16 | wrong socket: none | shared cores: no
+=== YZ-M1 P=16 N=128
+PASS eval/rankfiles/half_p16.plan | ranks seen 16 of 16 | wrong socket: none | shared cores: no
+=== YZ-M2 P=16 N=128
+PASS eval/rankfiles/half_p16.plan | ranks seen 16 of 16 | wrong socket: none | shared cores: no
+=== P15 P=16 N=128
+PASS eval/rankfiles/half_p16.plan | ranks seen 16 of 16 | wrong socket: none | shared cores: no
+=== COSTA P=16 N=128
+PASS eval/rankfiles/half_p16.plan | ranks seen 16 of 16 | wrong socket: none | shared cores: no
+=== YZ-M1 P=16 N=256
+PASS eval/rankfiles/half_p16.plan | ranks seen 16 of 16 | wrong socket: none | shared cores: no
+=== YZ-M2 P=16 N=256
+PASS eval/rankfiles/half_p16.plan | ranks seen 16 of 16 | wrong socket: none | shared cores: no
+=== P15 P=16 N=256
+PASS eval/rankfiles/half_p16.plan | ranks seen 16 of 16 | wrong socket: none | shared cores: no
+=== COSTA P=16 N=256
+PASS eval/rankfiles/half_p16.plan | ranks seen 16 of 16 | wrong socket: none | shared cores: no
+=== YZ-M1 P=16 N=512
+PASS eval/rankfiles/half_p16.plan | ranks seen 16 of 16 | wrong socket: none | shared cores: no
+=== YZ-M2 P=16 N=512
+PASS eval/rankfiles/half_p16.plan | ranks seen 16 of 16 | wrong socket: none | shared cores: no
+=== P15 P=16 N=512
+PASS eval/rankfiles/half_p16.plan | ranks seen 16 of 16 | wrong socket: none | shared cores: no
+=== COSTA P=16 N=512
+PASS eval/rankfiles/half_p16.plan | ranks seen 16 of 16 | wrong socket: none | shared cores: no
+=== YZ-M1 P=2 N=512
+PASS eval/rankfiles/half_p2.plan | ranks seen 2 of 2 | wrong socket: none | shared cores: no
+=== YZ-M2 P=2 N=512
+PASS eval/rankfiles/half_p2.plan | ranks seen 2 of 2 | wrong socket: none | shared cores: no
+=== P15 P=2 N=512
+PASS eval/rankfiles/half_p2.plan | ranks seen 2 of 2 | wrong socket: none | shared cores: no
+=== COSTA P=2 N=512
+PASS eval/rankfiles/half_p2.plan | ranks seen 2 of 2 | wrong socket: none | shared cores: no
+=== YZ-M1 P=4 N=512
+PASS eval/rankfiles/half_p4.plan | ranks seen 4 of 4 | wrong socket: none | shared cores: no
+=== YZ-M2 P=4 N=512
+PASS eval/rankfiles/half_p4.plan | ranks seen 4 of 4 | wrong socket: none | shared cores: no
+=== P15 P=4 N=512
+PASS eval/rankfiles/half_p4.plan | ranks seen 4 of 4 | wrong socket: none | shared cores: no
+=== COSTA P=4 N=512
+PASS eval/rankfiles/half_p4.plan | ranks seen 4 of 4 | wrong socket: none | shared cores: no
+=== YZ-M1 P=8 N=512
+PASS eval/rankfiles/half_p8.plan | ranks seen 8 of 8 | wrong socket: none | shared cores: no
+=== YZ-M2 P=8 N=512
+PASS eval/rankfiles/half_p8.plan | ranks seen 8 of 8 | wrong socket: none | shared cores: no
+=== P15 P=8 N=512
+PASS eval/rankfiles/half_p8.plan | ranks seen 8 of 8 | wrong socket: none | shared cores: no
+=== COSTA P=8 N=512
+PASS eval/rankfiles/half_p8.plan | ranks seen 8 of 8 | wrong socket: none | shared cores: no
+=== YZ-M1 P=16 N=512
+PASS eval/rankfiles/half_p16.plan | ranks seen 16 of 16 | wrong socket: none | shared cores: no
+=== YZ-M2 P=16 N=512
+PASS eval/rankfiles/half_p16.plan | ranks seen 16 of 16 | wrong socket: none | shared cores: no
+=== P15 P=16 N=512
+PASS eval/rankfiles/half_p16.plan | ranks seen 16 of 16 | wrong socket: none | shared cores: no
+=== COSTA P=16 N=512
+PASS eval/rankfiles/half_p16.plan | ranks seen 16 of 16 | wrong socket: none | shared cores: no
+=== correctness
+      2 correct
+     40 yes
+=== done 2026-11-19T20:35:19+01:00

@@ -1,0 +1,7 @@
+P,N,bytes_per_rank,placement,copy_us
+16,16,4096,1node-together-samejob,0.337
+16,32,32768,1node-together-samejob,5.097
+16,64,262144,1node-together-samejob,33.423
+16,128,2097152,1node-together-samejob,600.482
+16,256,16777216,1node-together-samejob,5662.282
+16,512,134217728,1node-together-samejob,46227.772
