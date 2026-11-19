@@ -31,16 +31,16 @@ ssh <name>@student-cluster.inf.ethz.ch
 cd dphpc/
 make <...> # compile
 ```
-3. submit the job from `dphpc/`
+3. submit the job
 ```bash
-bash submit.sh <nodes> <ranks-per-node> <minutes> <binary> [args...]
+jobs/submit.sh S07 B01  
 ```
 
 - watch -> `squeue`
 - kill -> `scancel <jobid>`
 - output -> see `slurm-<jobid>.out`
 
-In `submit.sh`, the course tag is either **`dphpc`** (200h, max 24h runtime) or `dphpc_4gpu` (50h) if you need four GPUs.
+On the cluster, the course tag is either **`dphpc`** (200h, max 24h runtime) or `dphpc_4gpu` (50h) if you need four GPUs.
 
 #### What the student cluster allows (measured November 2026)
 | Limit | Value | What it means for the plan |
