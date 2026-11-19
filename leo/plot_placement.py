@@ -97,7 +97,7 @@ def fig_relative(data, path):
         xs = [x for x, (i, _) in enumerate(configs) if ROW_NAME[i][0] == case]
         if xs:
             ax.text((min(xs) + max(xs)) / 2, 1.0, case + (" (every rank talks to every rank)" if case.startswith("Slab")
-                    else " (each rank talks to a group of 4)"), transform=ax.get_xaxis_transform(),
+                    else " (each rank sends to 1 other rank)"), transform=ax.get_xaxis_transform(),
                     ha="center", va="bottom", color=base.TEXT, fontsize=9, fontweight="bold")
     ax.set_ylabel("time relative to the unpinned runs\n(1 = same, above 1 = slower)")
     handles = [plt.Line2D([], [], marker="o", color=c, linestyle="", markersize=8, label=POLICY_TEXT[n])
