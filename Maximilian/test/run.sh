@@ -117,7 +117,7 @@ fits() {
     [ "$MEM_CHECK" = 0 ] && return 0
     lim=$(mem_limit_bytes)
     [ "${lim:-0}" -gt 0 ] || return 0
-    need=$(( n * n * n * 8 * mf / nodes * 105 / 100 ))
+    need=$(( n * n * n * 16 * mf / nodes * 105 / 100 ))   # 16 B per complex double
     if [ $((need * 100)) -gt $((lim * 85)) ]; then
         awk -v b="$need" -v l="$lim" -v n="$n" -v k="$nodes" 'BEGIN {
             printf "  [skip] N=%d: needs ~%.1f GiB per node on %d node(s), %.1f GiB usable (MEM_CHECK=0 disables)\n",

@@ -36,19 +36,19 @@ static int setup(ExpCtx *c)
     return 0;
 }
 
-static void fill_src(const ExpCtx *c, double *src)
+static void fill_src(const ExpCtx *c, elem_t *src)
 {
     const Slab *g = G(c);
     box_fill(src, 0, g->Nx, 0, g->Ny, g->z0, g->nz_loc, g->Nx, g->Ny);
 }
 
-static long verify_dst(const ExpCtx *c, const double *dst)
+static long verify_dst(const ExpCtx *c, const elem_t *dst)
 {
     const Slab *g = G(c);
     return box_verify(dst, g->y0, g->ny_loc, 0, g->Ny, 0, g->Nz, g->Nx, g->Ny);
 }
 
-static void exchange(const ExpCtx *c, const double *src, double *dst)
+static void exchange(const ExpCtx *c, const elem_t *src, elem_t *dst)
 {
     slab_exchange(&((const State *)c->state)->plan, src, dst);
 }
@@ -56,7 +56,7 @@ static void exchange(const ExpCtx *c, const double *src, double *dst)
 static long bytes_sent(const ExpCtx *c)
 {
     const Slab *g = G(c);
-    return g->nz_loc * g->Ny * (g->Nx - g->ny_loc) * (long)sizeof(double);
+    return g->nz_loc * g->Ny * (g->Nx - g->ny_loc) * (long)sizeof(elem_t);
 }
 
 static long msgs_sent(const ExpCtx *c)

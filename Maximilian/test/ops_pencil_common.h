@@ -14,12 +14,12 @@
 #include "exp_pencil.h"
 #include "test_helpers.h"
 
-static inline void pencil_fill_src(const Pencil *g, double *src)
+static inline void pencil_fill_src(const Pencil *g, elem_t *src)
 {
     box_fill(src, 0, g->Nx, g->y0, g->ny_loc, g->z0, g->nz_loc, g->Nx, g->Ny);
 }
 
-static inline long pencil_verify_dst(const Pencil *g, const double *dst)
+static inline long pencil_verify_dst(const Pencil *g, const elem_t *dst)
 {
     return box_verify(dst, g->x0, g->nx_loc, 0, g->Ny, g->z0, g->nz_loc, g->Nx, g->Ny);
 }
@@ -27,7 +27,7 @@ static inline long pencil_verify_dst(const Pencil *g, const double *dst)
 /* Everything except my own x-range leaves the rank (to the Pc-1 row partners). */
 static inline long pencil_bytes_sent(const Pencil *g)
 {
-    return g->nz_loc * g->ny_loc * (g->Nx - g->nx_loc) * (long)sizeof(double);
+    return g->nz_loc * g->ny_loc * (g->Nx - g->nx_loc) * (long)sizeof(elem_t);
 }
 
 static inline long pencil_msgs_sent(const Pencil *g)

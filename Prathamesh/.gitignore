@@ -1,0 +1,5 @@
+pingpong/pingpong
+pingpong/test_*.csv
+pingpong/test.png
+pingpong/results_*/
+pingpong/pingpong_*.log

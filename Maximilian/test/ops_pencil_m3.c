@@ -29,12 +29,12 @@ static int setup(ExpCtx *c)
     return 0;
 }
 
-static void fill_src(const ExpCtx *c, double *src)          { pencil_fill_src(G(c), src); }
-static long verify_dst(const ExpCtx *c, const double *dst)  { return pencil_verify_dst(G(c), dst); }
+static void fill_src(const ExpCtx *c, elem_t *src)          { pencil_fill_src(G(c), src); }
+static long verify_dst(const ExpCtx *c, const elem_t *dst)  { return pencil_verify_dst(G(c), dst); }
 static long bytes_sent(const ExpCtx *c)                     { return pencil_bytes_sent(G(c)); }
 static long msgs_sent(const ExpCtx *c)                      { return pencil_msgs_sent(G(c)); }
 
-static void exchange(const ExpCtx *c, const double *src, double *dst)
+static void exchange(const ExpCtx *c, const elem_t *src, elem_t *dst)
 {
     pencil_exchange(&((const State *)c->state)->plan, src, dst);
 }

@@ -18,6 +18,8 @@
  *      target    (y-Slab, local [Nz][ny_loc][Nx]):
  *          dst[ (z * ny_loc + (y - y0)) * Nx + x ]   for y in [y0, y0+ny_loc)
  *
+ *  Every element is a complex double (elem_t, 16 bytes; MPI type ELEM_MPI).
+ *
  *  Block that rank p sends to rank q:  shape (nz_p, ny_q, Nx)
  *    - in the SOURCE it is strided        (nz_p pieces of length ny_q*Nx,
  *                                          stride Ny*Nx)
@@ -32,6 +34,22 @@
 #include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
+
+/**
+ * Element of the tensor: complex double, 16 bytes, the same in C and C++.
+ * std::complex<double> and C's double _Complex have the same memory layout
+ * (two doubles, real part first), so buffers pass between the C cores and the
+ * C++ heFFTe reference unchanged. ELEM_MPI is the matching MPI datatype.
+ * Changing the element type of every experiment = changing these lines.
+ */
+#ifdef __cplusplus
+#include <complex>
+typedef std::complex<double> elem_t;
+#else
+#include <complex.h>
+typedef double complex elem_t;
+#endif
+#define ELEM_MPI MPI_C_DOUBLE_COMPLEX
 
 /**
  * Block decomposition of N indices over P processes. Rank p receives
@@ -82,7 +100,7 @@ typedef struct {
 void plan_destroy(ExchangePlan *plan);
 
 /** The exchange z-slab (src) -> y-slab (dst): a single MPI_Alltoallw. */
-void slab_exchange(const ExchangePlan *plan, const double *src, double *dst);
+void slab_exchange(const ExchangePlan *plan, const elem_t *src, elem_t *dst);
 
 /**
  * 64-byte alignment: buffers start at a cache-line boundary. This means no

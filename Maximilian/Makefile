@@ -35,7 +35,7 @@ HEFFTE     ?=
 HEFFTE_LIB ?= $(HEFFTE)/lib
 
 # ---- What to run -------------------------------------------------------------
-# Cube edge lengths N (tensor N x N x N of double).
+# Cube edge lengths N (tensor N x N x N of complex double, 16 bytes per element).
 SIZES    ?= 16 32 64 128 256 512
 # Process counts. A P that cannot be split evenly over the sockets of a node,
 # or needs more ranks per socket than it has cores, is skipped.

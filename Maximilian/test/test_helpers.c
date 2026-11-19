@@ -128,23 +128,23 @@ int tcfg_parse(TestConfig *c, int argc, char **argv, int rank)
 /*  Reference data                                                           */
 /* ========================================================================= */
 
-void box_fill(double *buf, long x0, long nx, long y0, long ny, long z0, long nz,
+void box_fill(elem_t *buf, long x0, long nx, long y0, long ny, long z0, long nz,
               long Nx, long Ny)
 {
     for (long k = 0; k < nz; k++)
         for (long j = 0; j < ny; j++) {
-            double *row = buf + ((size_t)k * ny + j) * nx;
+            elem_t *row = buf + ((size_t)k * ny + j) * nx;
             for (long i = 0; i < nx; i++) row[i] = ref_value(x0 + i, y0 + j, z0 + k, Nx, Ny);
         }
 }
 
-long box_verify(const double *buf, long x0, long nx, long y0, long ny,
+long box_verify(const elem_t *buf, long x0, long nx, long y0, long ny,
                 long z0, long nz, long Nx, long Ny)
 {
     long bad_elems = 0;
     for (long k = 0; k < nz; k++)
         for (long j = 0; j < ny; j++) {
-            const double *row = buf + ((size_t)k * ny + j) * nx;
+            const elem_t *row = buf + ((size_t)k * ny + j) * nx;
             for (long i = 0; i < nx; i++)
                 if (row[i] != ref_value(x0 + i, y0 + j, z0 + k, Nx, Ny)) bad_elems++;
         }

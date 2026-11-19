@@ -102,7 +102,7 @@ static box_t dst_box_of(long Nx, long Ny, long Nz, int P, int Pr, int Pc,
 struct PencilLib {
     Pencil   g;                                     /* same geometry as P05/P06 */
     std::unique_ptr<heffte::reshape3d_base<index_t>> shaper;
-    std::vector<double> workspace;
+    std::vector<elem_t> workspace;                  /* complex double, in elements */
     std::size_t src_elems = 0, dst_elems = 0;
 };
 
@@ -168,13 +168,13 @@ void *pencilxy_lib_create(MPI_Comm world, long Nx, long Ny, long Nz,
 }
 
 /** One redistribution: src (x-pencil) -> dst (y-pencil). */
-void pencilxy_lib_exchange(void *handle, const double *src, double *dst)
+void pencilxy_lib_exchange(void *handle, const elem_t *src, elem_t *dst)
 {
     PencilLib *h = static_cast<PencilLib *>(handle);
     if (h->shaper)
         h->shaper->apply(1 /* batch_size */, src, dst, h->workspace.data());
     else
-        std::memcpy(dst, src, h->src_elems * sizeof(double));
+        std::memcpy(dst, src, h->src_elems * sizeof(elem_t));
 }
 
 std::size_t pencilxy_lib_src_elems(const void *handle)
@@ -185,7 +185,7 @@ std::size_t pencilxy_lib_dst_elems(const void *handle)
 
 /** Bytes of scratch heFFTe asked for (0 when no reshape is needed). */
 std::size_t pencilxy_lib_workspace_bytes(const void *handle)
-{ return static_cast<const PencilLib *>(handle)->workspace.size() * sizeof(double); }
+{ return static_cast<const PencilLib *>(handle)->workspace.size() * sizeof(elem_t); }
 
 /** 1 if heFFTe decided no communication is needed at all. */
 int pencilxy_lib_is_noop(const void *handle)
@@ -270,7 +270,7 @@ int main(int argc, char **argv)
     /* Plain new[] rather than the 64-byte slab_alloc of the M3 experiments:
      * heFFTe copies through its own workspace, so the alignment of these two
      * buffers is not what this measurement is about. */
-    std::vector<double> src(src_elems, 0.0), dst(dst_elems, 0.0);
+    std::vector<elem_t> src(src_elems), dst(dst_elems);
 
     MPI_Barrier(MPI_COMM_WORLD);
     if (rank == 0)

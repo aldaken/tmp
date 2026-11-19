@@ -9,6 +9,8 @@
  *                  both in the project format of ../common.h (emit_csv,
  *                  finalize_timing).
  *
+ * Elements are complex doubles (elem_t from Maximilian/common.h, 16 bytes).
+ *
  * Measurement (identical for all experiments):
  *   - source filled and destination poisoned before anything is timed, so all
  *     pages are touched (first touch) by the rank that owns them
@@ -85,10 +87,10 @@ int main(int argc, char **argv)
         return 0;
     }
 
-    double *src = slab_alloc(ctx.src_elems * sizeof(double));
-    double *dst = slab_alloc(ctx.dst_elems * sizeof(double));
+    elem_t *src = slab_alloc(ctx.src_elems * sizeof(elem_t)); /* complex double, 16 B */
+    elem_t *dst = slab_alloc(ctx.dst_elems * sizeof(elem_t));
     ops->fill_src(&ctx, src);
-    for (size_t i = 0; i < ctx.dst_elems; i++) dst[i] = -1.0; /* poison */
+    for (size_t i = 0; i < ctx.dst_elems; i++) dst[i] = CMPLX(-1.0, -1.0); /* poison */
 
     /* ---- correctness (both modes) ------------------------------------------ */
     ops->exchange(&ctx, src, dst);

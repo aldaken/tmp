@@ -39,14 +39,14 @@ size_t slabzx_dst_elems(const Slab *g)
  *    Type   = MPI_Type_vector( count    = nz_loc * Ny,
  *                              blocklen = nx_q,    contiguous piece
  *                              stride   = Nx * Ny,      distance between two z-planes
- *                              MPI_DOUBLE )
+ *                              ELEM_MPI )
  *    Count  = 1
- *    Offset = x0_q * sizeof(double)    (in BYTES)
+ *    Offset = x0_q * sizeof(elem_t)    (in BYTES)
  *
  *  RECEIVE from q:
- *    Type   = MPI_DOUBLE
+ *    Type   = ELEM_MPI
  *    Count  = nz_q * Ny * nx_loc            (the block from q is contiguous)
- *    Offset = z0_q * Ny * nx_loc * sizeof(double)
+ *    Offset = z0_q * Ny * nx_loc * sizeof(elem_t)
  */
 int slabzx_plan_create(const Slab *g, MPI_Comm comm, ExchangePlan *pl)
 {
@@ -54,11 +54,11 @@ int slabzx_plan_create(const Slab *g, MPI_Comm comm, ExchangePlan *pl)
  
     /* MPI_Alltoallw takes byte offsets as int (MPI standard). Buffers > 2 GiB
      * are not addressable that way -> report it instead of producing garbage.
-     * row_bytes covers the send offset x0_q*8 of an EMPTY rank, where
+     * row_bytes covers the send offset x0_q*16 of an EMPTY rank, where
      * src_bytes is 0 but the offset is still computed. */
-    const size_t src_bytes = slabzx_src_elems(g) * sizeof(double);
-    const size_t dst_bytes = slabzx_dst_elems(g) * sizeof(double);
-    const size_t row_bytes = (size_t)g->Nx * sizeof(double);
+    const size_t src_bytes = slabzx_src_elems(g) * sizeof(elem_t);
+    const size_t dst_bytes = slabzx_dst_elems(g) * sizeof(elem_t);
+    const size_t row_bytes = (size_t)g->Nx * sizeof(elem_t);
     if (src_bytes > (size_t)INT_MAX || dst_bytes > (size_t)INT_MAX ||
         row_bytes > (size_t)INT_MAX)
         return 1;
@@ -87,20 +87,20 @@ int slabzx_plan_create(const Slab *g, MPI_Comm comm, ExchangePlan *pl)
             MPI_Type_vector((int)(g->nz_loc * g->Ny), /* count: all local (z,y) rows   */
                             (int)nx_q,                /* blocklen (elements)           */
                             (int)g->Nx,               /* stride (elements, not bytes)  */
-                            MPI_DOUBLE, &pl->sendtypes[q]);
+                            ELEM_MPI, &pl->sendtypes[q]);
             MPI_Type_commit(&pl->sendtypes[q]);       /* usable only after commit      */
             pl->sendcounts[q]    = 1;
             pl->owns_sendtype[q] = 1;
         } else { /* nothing to send (empty rank or empty destination range) */
-            pl->sendtypes[q]  = MPI_DOUBLE;
+            pl->sendtypes[q]  = ELEM_MPI;
             pl->sendcounts[q] = 0;
         }
-        pl->sdispls[q] = (int)(x0_q * (long)sizeof(double));
+        pl->sdispls[q] = (int)(x0_q * (long)sizeof(elem_t));
  
         /* ---- receive from q ---- */
-        pl->recvtypes[q]  = MPI_DOUBLE;
+        pl->recvtypes[q]  = ELEM_MPI;
         pl->recvcounts[q] = (int)(nz_q * g->Ny * nx_loc);
-        pl->rdispls[q]    = (int)(z0_q * g->Ny * nx_loc * (long)sizeof(double));
+        pl->rdispls[q]    = (int)(z0_q * g->Ny * nx_loc * (long)sizeof(elem_t));
     }
     return 0;
 }
@@ -144,10 +144,10 @@ int main(int argc, char **argv)
         MPI_Abort(MPI_COMM_WORLD, 1);
     }
  
-    const size_t src_bytes = slabzx_src_elems(&g) * sizeof(double);
-    const size_t dst_bytes = slabzx_dst_elems(&g) * sizeof(double);
-    double *src = slab_alloc(src_bytes);
-    double *dst = slab_alloc(dst_bytes);
+    const size_t src_bytes = slabzx_src_elems(&g) * sizeof(elem_t);
+    const size_t dst_bytes = slabzx_dst_elems(&g) * sizeof(elem_t);
+    elem_t *src = slab_alloc(src_bytes);
+    elem_t *dst = slab_alloc(dst_bytes);
     /* Touch the pages once (first touch): page faults do not belong in the exchange. */
     memset(src, 0, src_bytes);
     memset(dst, 0, dst_bytes);
