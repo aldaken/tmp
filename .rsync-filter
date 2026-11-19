@@ -1,0 +1,7 @@
+# Read by `rsync -F` (see the README). Never copy these to the cluster:
+# - compiled programs: they are built on the cluster (`make`), not copied.
+# - results: they are written on the cluster; copying your older files there would overwrite newer ones.
+# Add your own compiled programs below.
+- /results/
+- /leo/redist
+- /leo/redist_gpu

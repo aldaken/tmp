@@ -72,10 +72,11 @@ DRY=1 jobs/submit.sh S07 B01   # show the runs and the sbatch commands, submit n
 jobs/submit.sh S07 B01         # submit
 NS="64 128" jobs/submit.sh leo # a group of rows, only some sizes
 ```
-Jobs are not exclusive: other jobs share the machine, and `NODE=<name>` is only a request (in our
-first sweep two of three jobs ran elsewhere). Every CSV line therefore records `host` and `job`.
-Repeat a sweep in several jobs: at N=64 the same run differs by about 50% between jobs, from
-N=256 on by about 4%.
+Jobs are not exclusive: other jobs can share the machine. The cluster decides where a job runs (it ignores
+`--nodelist`, and `--constraint` makes it allocate only 8 CPUs): `dphpc_4gpu` jobs ran on three different
+1080 Ti machines with the same CPU. Every CSV line records `host` and `job`.
+Repeat a sweep in several jobs: without pinning the same run differed by about 50% between jobs at N=64
+and by about 4% from N=256 on; with pinning the spread is below about 3.5%.
 
 `python3 leo/plot.py` turns `results/*.csv` into figures (`results/plots/`) and a summary table.
 
@@ -97,6 +98,8 @@ mpirun --oversubscribe -np 4 ./redist --case slab_zx --method alltoallv -N 64
 `--case` is `slab_zx` or `block_xpencil`, `--method` is `alltoallv` or `p2p`, `-N` is the cube size.
 The output line ends in `yes` if the redistribution was correct.
 
+The file `.rsync-filter` makes `rsync -F` skip `results/` and the compiled programs of `leo/` (add yours to it).
+
 The full sweep on the cluster:
 ```bash
 # on your machine: copy the code. Never copy results/, or older files overwrite newer ones there.
@@ -104,7 +107,7 @@ rsync -avzCF --exclude results . <name>@student-cluster.inf.ethz.ch:/home/<name>
 # on the cluster
 cd dphpc && make -C leo redist
 DRY=1 jobs/submit.sh leo          # shows the runs, submits nothing
-NODE=studgpu-node06 jobs/submit.sh leo
+jobs/submit.sh leo
 squeue -u <name>                  # empty list = finished
 # on your machine: fetch the results and plot them
 rsync -az --include='*/' --include='*.csv' --exclude='*' <name>@student-cluster.inf.ethz.ch:/home/<name>/dphpc/results/ results/
