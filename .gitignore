@@ -51,3 +51,4 @@ djordje/!**.h
 djordje/!**.c
 djordje/!Makefile
 djordje/!README.md
+djordje/!**.py
