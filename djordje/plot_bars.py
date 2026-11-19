@@ -7,8 +7,7 @@ one figure per group using the N and P specified in the EXPS dictionary:
   P11  M1 Alltoallv   1 node          |  pack  (blue)
   P13  M2 Isend/Irecv 1 node          |  exchange (orange)
                                       |  unpack (aqua)
-                                      |  total time printed to the right
-                                      |  95% CI shown as a whisker
+                                      |  total time ± half-width printed to the right
 
 Usage:
   python3 plot_bars.py
@@ -30,7 +29,7 @@ PACK_C, EXCH_C, UNP_C = "#2a78d6", "#eb6834", "#1baf7a"
 
 EXPS = {
     "Pencil Y->Z": {
-        "N": 256,
+        "N": 512,
         "P": 16,
         "exps": [
             ("P11", "M1 · Alltoallv",   "1 node"),
@@ -80,14 +79,18 @@ def aggregate(df, N, P):
     idx = (sub["total_us"] - median_total).abs().idxmin()
     row = sub.loc[idx]
 
+    total_us = float(row["total_us"])
+    lo = float(row["total_ci_lo_us"]) if "total_ci_lo_us" in row and pd.notna(row["total_ci_lo_us"]) else total_us
+    hi = float(row["total_ci_hi_us"]) if "total_ci_hi_us" in row and pd.notna(row["total_ci_hi_us"]) else total_us
+
     agg = {
-        "pack":    float(row["pack_us"]),
+        "pack":     float(row["pack_us"]),
         "exchange": float(row["exchange_us"]),
-        "unpack":  float(row["unpack_us"]),
-        "total":   float(row["total_us"]),
-        "lo":      float(row["total_ci_lo_us"]) if "total_ci_lo_us" in row and pd.notna(row["total_ci_lo_us"]) else float(row["total_us"]),
-        "hi":      float(row["total_ci_hi_us"]) if "total_ci_hi_us" in row and pd.notna(row["total_ci_hi_us"]) else float(row["total_us"]),
-        "jobs":    int(len(sub)),
+        "unpack":   float(row["unpack_us"]),
+        "total":    total_us,
+        "lo":       lo,
+        "hi":       hi,
+        "jobs":     int(len(sub)),
     }
     return agg
 
@@ -97,12 +100,12 @@ def draw(group_name, rows, N, P, out_path):
     n = len(rows)
     ypos, ylabels = [], []
 
-    # first pass: find xmax considering both upper CI and bar stack ends
+    # first pass: find xmax considering bar stack ends (no whiskers to factor in)
     xmax = 0.0
     for _, _, _, agg in rows:
         if agg is not None:
             stack_end = (agg["pack"] + agg["exchange"] + agg["unpack"]) / 1000
-            xmax = max(xmax, agg["hi"] / 1000, stack_end)
+            xmax = max(xmax, stack_end)
 
     for i, (eid, method, placement, agg) in enumerate(rows):
         y = n - 1 - i
@@ -131,10 +134,12 @@ def draw(group_name, rows, N, P, out_path):
         ax.barh(y, u, left=p + e, color=UNP_C, height=0.55, edgecolor=SURFACE, linewidth=1.5,
                 label="unpack" if i == 0 else None)
 
-        # anchor error bar at total time
-        ax.errorbar(tot, y, xerr=[[tot - lo], [hi - tot]], fmt="none",
-                    ecolor=TEXT2, capsize=3, elinewidth=1.2)
-        ax.text(hi + 0.02 * xmax, y, f"{tot:.2f} ms",
+        # calculate symmetric or asymmetric half-width for ± representation
+        err_plus = hi - tot
+        err_minus = tot - lo
+        err_half = (err_plus + err_minus) / 2.0
+
+        ax.text(bar_end + 0.02 * max(xmax, 0.001), y, f"{tot:.2f} ± {err_half:.2f} ms",
                 va="center", ha="left", color=TEXT, fontsize=10)
 
         for val, mid in ((p, p / 2), (e, p + e / 2), (u, p + e + u / 2)):
@@ -142,12 +147,12 @@ def draw(group_name, rows, N, P, out_path):
                 ax.text(mid, y, f"{val:.1f}", va="center", ha="center",
                         color="white", fontsize=8, fontweight="bold")
 
-    ax.set_xlim(right=xmax * 1.15)
+    ax.set_xlim(right=xmax * 1.35)
     ax.set_yticks(ypos)
     ax.set_yticklabels(ylabels, fontsize=9)
     ax.set_xlabel("time (ms)")
     ax.set_title(f"{group_name}  ·  N = {N}, P = {P}   "
-                 f"(median over jobs, whisker: 95% CI)", loc="left")
+                 f"(median over jobs, ± CI half-width)", loc="left")
     ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.18), frameon=False, ncol=3)
     fig.tight_layout()
     fig.savefig(out_path, dpi=200, bbox_inches="tight")
@@ -206,10 +211,6 @@ def main():
 
     ok = run_all(args.results, args.out)
     sys.exit(0 if ok else 1)
-
-
-def __init__():
-    pass
 
 
 if __name__ == "__main__":
