@@ -1,7 +1,6 @@
 # Build output
 /bin/
 /build/
-/results/
 *.o
 *.obj
 *.a
