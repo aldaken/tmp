@@ -3,7 +3,7 @@
 
   python3 leo/plot_messages.py [results_dir] [out_dir]
 
-Reads <results_dir>/halves/{S07,S09,B01,B03}.csv (the counts do not depend on the placement).
+Reads <results_dir>/{S07,S09,B01,B03}.csv (the counts do not depend on the placement).
 Figure: messages.png
 """
 import os
@@ -24,7 +24,7 @@ def main():
     res = sys.argv[1] if len(sys.argv) > 1 else os.path.join(repo, "results")
     out = sys.argv[2] if len(sys.argv) > 2 else os.path.join(res, "plots")
     os.makedirs(out, exist_ok=True)
-    d = pd.concat(pd.read_csv(os.path.join(res, "halves", f"{r}.csv")) for r in ("S07", "B01"))
+    d = pd.concat(pd.read_csv(os.path.join(res, f"{r}.csv")) for r in ("S07", "B01"))
     d = d[(d["N"] == N) & (d["correct"] == "yes")].groupby(["id", "P"]).first().reset_index()
     cfg = [("S07", 2), ("S07", 4), ("S07", 8), ("S07", 16), ("B01", 8), ("B01", 16)]
     rows = [d[(d["id"] == i) & (d["P"] == p)].iloc[0] for i, p in cfg]

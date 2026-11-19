@@ -6,7 +6,7 @@
 #   DRY=1 jobs/submit.sh leo        show what would run, submit nothing
 #   NS="64 128" jobs/submit.sh S07  only some sizes
 #   PS="2 8" jobs/submit.sh S07 S09  only some rank counts (to add P values to a finished sweep)
-#   OUT=results/scatter jobs/submit.sh leo   write the CSV files to this folder (default: results)
+#   OUT=results/test jobs/submit.sh leo      write the CSV files to this folder (default: results)
 #   MAP_BY=compact jobs/submit.sh leo   rank placement: halves (default: first half of the ranks on socket 0,
 #       second half on socket 1), scatter (alternate) or compact (socket 0 first); the CSV placement
 #       column says which ("1node-halves", ...)

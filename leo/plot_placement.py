@@ -3,11 +3,11 @@
 
   python3 leo/plot_placement.py [results_dir] [out_dir]
 
-results_dir (default: the repository's results/ folder) holds the datasets:
-  <results_dir>/*.csv       first sweep, NOT pinned: only the jobs in UNPINNED_JOBS are used
-  <results_dir>/compact/    pinned, socket 0 filled first      (MAP_BY=compact, --map-by core)
-  <results_dir>/scatter/    pinned, ranks alternate sockets    (MAP_BY=scatter, --map-by socket)
-  <results_dir>/halves/     pinned, first half of the ranks on socket 0, second half on socket 1
+Datasets (results_dir defaults to the repository's results/ folder):
+  <results_dir>/*.csv            halves: pinned, first half of the ranks on socket 0, second half on socket 1
+  leo/old_results/unpinned/      first sweep, NOT pinned: only the jobs in UNPINNED_JOBS are used
+  leo/old_results/compact/       pinned, socket 0 filled first      (MAP_BY=compact, --map-by core)
+  leo/old_results/scatter/       pinned, ranks alternate sockets    (MAP_BY=scatter, --map-by socket)
 Missing folders are skipped. The rows compared are S07, S09, B01 and B03.
 
 Figures:
@@ -26,7 +26,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import plot as base            # shared colours and style
 
 ROWS = ("S07", "S09", "B01", "B03")
-UNPINNED_JOBS = {3884, 3885, 3886}          # the first sweep (other jobs in that folder belong to other rows)
+UNPINNED_JOBS = {3884, 3885, 3886}          # the first sweep
+HALVES_JOBS = {4370, 4371, 4372}
 POLICIES = [("compact", base.BLUE), ("scatter", base.ORANGE), ("halves", base.AQUA)]
 NS = (256, 512, 1024)                       # sizes where the numbers are stable
 
@@ -150,12 +151,13 @@ def main():
     out_dir = sys.argv[2] if len(sys.argv) > 2 else os.path.join(results_dir, "plots")
     os.makedirs(out_dir, exist_ok=True)
     data = {}
-    un = load_dir(results_dir, jobs=UNPINNED_JOBS)
+    old = os.path.join(repo, "leo", "old_results")
+    un = load_dir(os.path.join(old, "unpinned"), jobs=UNPINNED_JOBS)
     if un is None:
-        sys.exit(f"no unpinned data (jobs {sorted(UNPINNED_JOBS)}) in {results_dir}")
+        sys.exit(f"no unpinned data (jobs {sorted(UNPINNED_JOBS)}) in {old}/unpinned")
     data["unpinned"] = medians(un)
     for name, _ in POLICIES:
-        d = load_dir(os.path.join(results_dir, name))
+        d = load_dir(results_dir, jobs=HALVES_JOBS) if name == "halves" else load_dir(os.path.join(old, name))
         if d is not None:
             data[name] = medians(d)
             print(f"{name}: {len(d)} lines, jobs {sorted(set(d['job']))}")
