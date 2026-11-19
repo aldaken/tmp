@@ -52,3 +52,7 @@ djordje/!**.c
 djordje/!Makefile
 djordje/!README.md
 djordje/!**.py
+
+# Leo's outdated datasets (unpinned, compact, scatter)
+!leo/old_results/*/*.csv
+!leo/old_results/*/raw/*.csv
