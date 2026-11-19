@@ -9,42 +9,60 @@
 #    run.sh bench BIN ID NODES MEM_FACTOR        [extra driver args...]
 #
 #  check: every P in TEST_P x every shape in TEST_SHAPES, on NODES nodes.
-#  bench: every shape in SHAPES x every P in PROCS, on NODES nodes; each run
-#         appends one row to $RESULTS/ID.csv. Only progress and skips are
-#         printed, never timings.
+#  bench: every N in SIZES x every P in PROCS, on NODES nodes; each run appends
+#         one row to $RESULTS/ID.csv and one row per iteration to
+#         $RESULTS/ID_raw.csv (format of ../common.h). Only progress and skips
+#         are printed, never timings.
 #
 #  Process placement is the same for EVERY benchmark run (see launch()):
 #    - P/NODES ranks per node, consecutive world ranks on the same node
-#    - one rank per PHYSICAL core, bound to it, cores filled in order
-#    - never hyper-threads, never oversubscription; runs that would need
-#      either are skipped (ALLOW_OVERSUB=1 overrides; the CSV then shows
-#      pinning=none)
-#  The driver checks the binding it actually got and stores it in the CSV
-#  (columns pinning, cpus_node0).
+#    - EQUAL PINNING: the ranks of a node are split evenly over its SOCKETS
+#      sockets (P/NODES/SOCKETS per socket), the first half of a node's ranks on
+#      socket 0, the second half on socket 1; inside a socket one rank per
+#      physical core, bound, cores in order
+#    - never hyper-threads, never oversubscription; runs that would need either
+#      or cannot be split evenly are skipped (ALLOW_OVERSUB=1 overrides)
+#  The driver reads the binding back from the OS and writes the ranks per
+#  socket into the CSV column placement, e.g. "1node:4+4".
 # =============================================================================
 set -uo pipefail
 
 : "${CORES_PER_NODE:?run through make}"
+SOCKETS=${SOCKETS:-1}
+CORES_PER_SOCKET=$(( CORES_PER_NODE / SOCKETS ))
+
+# why_not P NODES   - prints the reason if P cannot be placed with equal
+# pinning (no output = fine)
+why_not() {
+    local p=$1 nodes=$2 ppn
+    if [ $((p % nodes)) -ne 0 ]; then echo "not divisible by $nodes node(s)"; return; fi
+    ppn=$((p / nodes))
+    if [ $((ppn % SOCKETS)) -ne 0 ]; then
+        echo "$ppn ranks per node cannot be split evenly over $SOCKETS sockets"; return
+    fi
+    if [ $((ppn / SOCKETS)) -gt "$CORES_PER_SOCKET" ]; then
+        echo "$((ppn / SOCKETS)) ranks per socket > $CORES_PER_SOCKET physical cores"; return
+    fi
+}
 
 # launch P NODES OVERSUB_OK CMD...   returns 3 if the run is skipped
 launch() {
-    local p=$1 nodes=$2 over=$3 ppn f
+    local p=$1 nodes=$2 over=$3 ppn pps f reason pinned=1
     shift 3
     if [ $((p % nodes)) -ne 0 ]; then
         echo "[skip] P=$p is not divisible by NODES=$nodes"; return 3
     fi
     ppn=$((p / nodes))
-    local pinned=1
-    if [ "$ppn" -gt "$CORES_PER_NODE" ]; then
-        if [ "$over" != 1 ]; then
-            echo "[skip] P=$p: $ppn ranks per node > $CORES_PER_NODE physical cores"; return 3
-        fi
+    reason=$(why_not "$p" "$nodes")
+    if [ -n "$reason" ]; then
+        if [ "$over" != 1 ]; then echo "[skip] P=$p: $reason"; return 3; fi
         pinned=0
     fi
+    pps=$((ppn / SOCKETS))
 
     if [ "$LAUNCHER" = srun ]; then
         if [ "$pinned" = 1 ]; then
-            f="--cpus-per-task=1 --cpu-bind=cores --distribution=block:block"
+            f="--ntasks-per-socket=$pps --cpus-per-task=1 --cpu-bind=cores --distribution=block:block"
         else
             f="--overcommit --cpu-bind=none"
         fi
@@ -56,7 +74,9 @@ launch() {
     if [ -n "$MPI_FLAGS" ]; then
         f="$MPI_FLAGS"
     elif [ "$pinned" = 1 ]; then
-        f="--map-by ppr:$ppn:node --bind-to core"
+        # OpenMPI 4: pps ranks on every socket, filled socket by socket.
+        # (OpenMPI 5 calls it "package": --map-by ppr:$pps:package)
+        f="--map-by ppr:$pps:socket --bind-to core"
     else
         f="--map-by ppr:$ppn:node:OVERSUBSCRIBE --bind-to none"
     fi
@@ -66,20 +86,42 @@ launch() {
     $MPIRUN -n "$p" $f "$@"
 }
 
-# fits SHAPE NODES MEM_FACTOR   - 1 (with a message) if the buffers of one node
-# would not fit into 85 % of MemAvailable. MEM_FACTOR = buffers per tensor:
+# mem_limit_bytes - memory this job may use on this node: the smallest of
+# MemAvailable, the SLURM allocation (SLURM_MEM_PER_NODE, MiB) and every
+# cgroup v2 memory.max on the way from this process's cgroup to the root.
+mem_limit_bytes() {
+    local lim kb cg d v
+    kb=$(awk '/^MemAvailable:/ {print $2}' /proc/meminfo 2>/dev/null)
+    lim=$(( ${kb:-0} * 1024 ))
+    if [ -n "${SLURM_MEM_PER_NODE:-}" ] && [ "$SLURM_MEM_PER_NODE" -gt 0 ] 2>/dev/null; then
+        v=$(( SLURM_MEM_PER_NODE * 1024 * 1024 ))
+        if [ "$lim" -eq 0 ] || [ "$v" -lt "$lim" ]; then lim=$v; fi
+    fi
+    cg=$(awk -F: '$1 == "0" {print $3}' /proc/self/cgroup 2>/dev/null)
+    d="/sys/fs/cgroup${cg}"
+    while [ -n "$cg" ] && [ "$d" != "/sys/fs" ] && [ "$d" != "/" ]; do
+        if [ -r "$d/memory.max" ]; then
+            v=$(cat "$d/memory.max")
+            if [ "$v" != max ] && { [ "$lim" -eq 0 ] || [ "$v" -lt "$lim" ]; }; then lim=$v; fi
+        fi
+        d=$(dirname "$d")
+    done
+    echo "$lim"
+}
+
+# fits N NODES MEM_FACTOR   - 1 (with a message) if the buffers of one node
+# would not fit into 85 % of mem_limit_bytes. MEM_FACTOR = buffers per tensor:
 # 2 for M3 (source + destination), 4 for heFFTe (+ send/receive workspace).
 fits() {
-    local shape=$1 nodes=$2 mf=$3 nx ny nz need avail_kb
+    local n=$1 nodes=$2 mf=$3 need lim
     [ "$MEM_CHECK" = 0 ] && return 0
-    [ -r /proc/meminfo ] || return 0
-    IFS=x read -r nx ny nz <<< "$shape"
-    need=$(( nx * ny * nz * 8 * mf / nodes * 105 / 100 ))
-    avail_kb=$(awk '/^MemAvailable:/ {print $2}' /proc/meminfo)
-    if [ -n "$avail_kb" ] && [ $((need * 100)) -gt $((avail_kb * 1024 * 85)) ]; then
-        awk -v n="$need" -v a="$avail_kb" -v s="$shape" 'BEGIN {
-            printf "  [skip] %s: needs ~%.1f GiB per node, %.1f GiB available (MEM_CHECK=0 disables)\n",
-                   s, n / 2^30, a / 1048576 }'
+    lim=$(mem_limit_bytes)
+    [ "${lim:-0}" -gt 0 ] || return 0
+    need=$(( n * n * n * 16 * mf / nodes * 105 / 100 ))   # 16 B per complex double
+    if [ $((need * 100)) -gt $((lim * 85)) ]; then
+        awk -v b="$need" -v l="$lim" -v n="$n" -v k="$nodes" 'BEGIN {
+            printf "  [skip] N=%d: needs ~%.1f GiB per node on %d node(s), %.1f GiB usable (MEM_CHECK=0 disables)\n",
+                   n, b / 2^30, k, l / 2^30 }'
         return 1
     fi
     return 0
@@ -111,36 +153,39 @@ run_check() {
 }
 
 run_bench() {
-    local bin=$1 id=$2 nodes=$3 mf=$4 fails=0 p shape out rc csv
+    local bin=$1 id=$2 nodes=$3 mf=$4 fails=0 p n out rc dir csv raw place reason
     shift 4
     mkdir -p "$RESULTS"
-    csv="$(cd "$RESULTS" && pwd)/$id.csv"   # absolute: rank 0 may run on another node
-    echo "=== $id -> $csv (nodes=$nodes, reps=$REPS, warmup=$WARMUP, flush=${FLUSH_MB}MiB) ==="
-    # Process counts that can never run here are reported once, not per shape.
-    local procs="" skipped=""
+    dir="$(cd "$RESULTS" && pwd)"            # absolute: rank 0 may run on another node
+    csv="$dir/$id.csv"
+    raw="$dir/${id}_raw.csv"
+    if [ "$nodes" -gt 1 ]; then place="${nodes}nodes"; else place="1node"; fi
+    echo "=== $id -> $csv (nodes=$nodes, sockets/node=$SOCKETS, iters=$ITERS, warmup=$WARMUP, flush=${FLUSH_MB}MiB) ==="
+
+    # Process counts that can never run here are reported once, not per size.
+    local procs=""
     for p in $PROCS; do
-        if [ $((p % nodes)) -ne 0 ] || \
-           { [ $((p / nodes)) -gt "$CORES_PER_NODE" ] && [ "$ALLOW_OVERSUB" != 1 ]; }; then
-            skipped="$skipped $p"
+        reason=$(why_not "$p" "$nodes")
+        if [ -n "$reason" ] && [ "$ALLOW_OVERSUB" != 1 ]; then
+            echo "  [skip] P=$p: $reason"
         else
             procs="$procs $p"
         fi
     done
-    [ -z "$skipped" ] || echo "  [skip] P =$skipped: not divisible by $nodes node(s) or more ranks per node than $CORES_PER_NODE physical cores"
-    for shape in $SHAPES; do
-        fits "$shape" "$nodes" "$mf" || continue
+    for n in $SIZES; do
+        fits "$n" "$nodes" "$mf" || continue
         for p in $procs; do
-            out=$(launch "$p" "$nodes" "$ALLOW_OVERSUB" "$bin" --mode bench --shape "$shape" \
-                         --reps "$REPS" --warmup "$WARMUP" --flush-mb "$FLUSH_MB" \
+            out=$(launch "$p" "$nodes" "$ALLOW_OVERSUB" "$bin" --mode bench -N "$n" \
+                         --iters "$ITERS" --warmup "$WARMUP" --flush-mb "$FLUSH_MB" \
                          --expect-procs "$p" --expect-nodes "$nodes" \
-                         --csv "$csv" --exp "$id" --run-id "$RUN_ID" "$@" 2>&1)
+                         --id "$id" --csv "$csv" --raw "$raw" --placement "$place" "$@" 2>&1)
             rc=$?
             if [ $rc -eq 3 ] || grep -q '^\[skip\]' <<< "$out"; then
-                echo "  $shape $(grep '^\[skip\]' <<< "$out" | head -1)"
+                echo "  N=$n $(grep '^\[skip\]' <<< "$out" | head -1)"
             elif [ $rc -ne 0 ]; then
-                echo "  $shape P=$p FAILED"; sed 's/^/      /' <<< "$out"; fails=$((fails + 1))
+                echo "  N=$n P=$p FAILED"; sed 's/^/      /' <<< "$out"; fails=$((fails + 1))
             else
-                echo "  $shape P=$p done"
+                echo "  N=$n P=$p done"
             fi
         done
     done

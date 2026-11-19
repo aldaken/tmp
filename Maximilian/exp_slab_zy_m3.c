@@ -38,14 +38,14 @@ size_t slabzy_dst_elems(const Slab *g)
  *    Type   = MPI_Type_vector( count    = nz_loc,
  *                              blocklen = ny_q * Nx,    contiguous piece
  *                              stride   = Ny * Nx,      distance between two z-planes
- *                              MPI_DOUBLE )
+ *                              ELEM_MPI )
  *    Count  = 1
- *    Offset = y0_q * Nx * sizeof(double)    (in BYTES)
+ *    Offset = y0_q * Nx * sizeof(elem_t)    (in BYTES)
  *
  *  RECEIVE from q:
- *    Type   = MPI_DOUBLE
+ *    Type   = ELEM_MPI
  *    Count  = nz_q * ny_loc * Nx            (the block from q is contiguous)
- *    Offset = z0_q * ny_loc * Nx * sizeof(double)
+ *    Offset = z0_q * ny_loc * Nx * sizeof(elem_t)
  */
 int slabzy_plan_create(const Slab *g, MPI_Comm comm, ExchangePlan *pl)
 {
@@ -54,9 +54,9 @@ int slabzy_plan_create(const Slab *g, MPI_Comm comm, ExchangePlan *pl)
     /* MPI_Alltoallw takes byte offsets as int (MPI standard). Buffers > 2 GiB
      * therefore cannot be addressed -> report it clearly instead of producing
      * wrong data. */
-    const size_t src_bytes   = slabzy_src_elems(g) * sizeof(double);
-    const size_t dst_bytes   = slabzy_dst_elems(g) * sizeof(double);
-    const size_t plane_bytes = (size_t)g->Ny * (size_t)g->Nx * sizeof(double);
+    const size_t src_bytes   = slabzy_src_elems(g) * sizeof(elem_t);
+    const size_t dst_bytes   = slabzy_dst_elems(g) * sizeof(elem_t);
+    const size_t plane_bytes = (size_t)g->Ny * (size_t)g->Nx * sizeof(elem_t);
     if (src_bytes > (size_t)INT_MAX || dst_bytes > (size_t)INT_MAX ||
         plane_bytes > (size_t)INT_MAX)
         return 1;
@@ -82,19 +82,19 @@ int slabzy_plan_create(const Slab *g, MPI_Comm comm, ExchangePlan *pl)
             MPI_Type_vector((int)g->nz_loc,        /* count                          */
                             (int)(ny_q * g->Nx),   /* blocklen (Elemente)            */
                             (int)(g->Ny * g->Nx),  /* stride (Elemente, nicht Byte)  */
-                            MPI_DOUBLE, &pl->sendtypes[q]);
+                            ELEM_MPI, &pl->sendtypes[q]);
             MPI_Type_commit(&pl->sendtypes[q]);    /* erst danach benutzbar          */
             pl->sendcounts[q]    = 1;
             pl->owns_sendtype[q] = 1;
         } else { /* nichts zu senden (leerer Rang oder leerer Zielbereich) */
-            pl->sendtypes[q]  = MPI_DOUBLE;
+            pl->sendtypes[q]  = ELEM_MPI;
             pl->sendcounts[q] = 0;
         }
-        pl->sdispls[q] = (int)(y0_q * g->Nx * (long)sizeof(double));
+        pl->sdispls[q] = (int)(y0_q * g->Nx * (long)sizeof(elem_t));
 
-        pl->recvtypes[q]  = MPI_DOUBLE;
+        pl->recvtypes[q]  = ELEM_MPI;
         pl->recvcounts[q] = (int)(nz_q * g->ny_loc * g->Nx);
-        pl->rdispls[q]    = (int)(z0_q * g->ny_loc * g->Nx * (long)sizeof(double));
+        pl->rdispls[q]    = (int)(z0_q * g->ny_loc * g->Nx * (long)sizeof(elem_t));
     }
     return 0;
 }
@@ -136,10 +136,10 @@ int main(int argc, char **argv)
         MPI_Abort(MPI_COMM_WORLD, 1);
     }
 
-    const size_t src_bytes = slabzy_src_elems(&g) * sizeof(double);
-    const size_t dst_bytes = slabzy_dst_elems(&g) * sizeof(double);
-    double *src = slab_alloc(src_bytes);
-    double *dst = slab_alloc(dst_bytes);
+    const size_t src_bytes = slabzy_src_elems(&g) * sizeof(elem_t);
+    const size_t dst_bytes = slabzy_dst_elems(&g) * sizeof(elem_t);
+    elem_t *src = slab_alloc(src_bytes);
+    elem_t *dst = slab_alloc(dst_bytes);
     /* Seiten einmal beruehren (First Touch): Seitenfehler gehoeren nicht in den Austausch. */
     memset(src, 0, src_bytes);
     memset(dst, 0, dst_bytes);
