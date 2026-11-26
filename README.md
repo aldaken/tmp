@@ -2,6 +2,7 @@
 ## links
 - project description: [Benchmarking tensor distribution and redistribution](https://docs.google.com/document/d/1-IXWMCAApHUNFG53khynerODMIwkCLqr3szK4W97PPw/edit?tab=t.0#heading=h.qpg5w4klymak)
 - project plan: [Google Sheets](https://docs.google.com/spreadsheets/d/13OrB7K3n3UYXcR-GGJLeellqNKXkWfRjlyTuD8gP7tI/edit?usp=sharing)
+- mattermost channel: [Mattermost](https://chat.spcl.inf.ethz.ch/spcl/channels/dphpc26---tensor-partitioning)
 
 ## Report
 in [`report`](report/), run

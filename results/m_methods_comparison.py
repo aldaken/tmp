@@ -42,6 +42,7 @@ METHOD_MAP = {
     "heffte_alltoallv": "M4",
     "alltoall": "M4",
     "m4": "M4",
+    "library": "M4",
 }
 
 
@@ -117,6 +118,8 @@ def experiment_label(recs):
 
 def plot_case(recs, case_name, out_path):
     # render stacked breakdown (send -> pack -> unpack) at largest n for one case
+    largest_P = max((row["P"] for row in recs), default=None)
+    recs = [row for row in recs if row["P"] == largest_P]
     present_methods = [m for m in METHODS if any(r["method"] == m for r in recs)]
     if not present_methods:
         return
