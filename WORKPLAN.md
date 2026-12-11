@@ -13,6 +13,21 @@ Efforts are rough estimates in **person-days (PD)**, used only to balance the lo
 
 ---
 
+## 0. Already done: reuse it, do not redo it
+
+Some finished work is not on `main` yet. **Merge every open branch into `main` before the kickoff**, so that this plan
+and the repository agree.
+
+| What | Where | How this plan uses it |
+|---|---|---|
+| Ping-pong α-β fits: same socket, across sockets and unpinned; 1, 2, 4 and 8 pairs | branch `prathamesh/person5`, `prathamesh/pingpong/results/` | input to the model (G2) from week 1. Re-run once with buffer rotation (G1, see there why) |
+| M3 (`alltoallw`) and the slab → pencil case (`slab_xpencil`, rows X01–X03) in `leo/redist.c` | branch `prathamesh/person5` | R3 builds on it instead of writing it again |
+| Results of B05 (block → x-pencil, M3) and X01–X03 (standalone benchmark, 8 B `double`) | branch `prathamesh/person5`: `results/B05*.csv`, `prathamesh/slab2pencil/results/` | expected values for R3, which re-measures them with the new protocol and 16 B elements |
+| `memcpy` rate per rank (`copy_bw`, P = 1–16); bandwidth of the link between the sockets (about 22 GB/s) | [saksham/cluster_results/](saksham/cluster_results/), [saksham/plots/archive/](saksham/plots/archive/) | inputs to G2: γ and the cross-socket term |
+| All other results in `results/` and `saksham/` | `main` | expected values to compare with. They were measured with other flags and without buffer rotation, so they are not final numbers |
+
+---
+
 ## 1. Rules for every experiment
 
 These rules come straight from the midterm feedback. Nothing is measured before tasks F1, F2 and F4 are done.
@@ -41,11 +56,11 @@ between the streams.
 | Person | Stream | Core tasks | Core PD | If time | Report | Total |
 |---|---|---|---|---|---|---|
 | **A** | Toolchain and pack kernels | F1, K1, K2, K3 | 11 | W2 (2) | 2 | 15 |
-| **B** | Measurement protocol and pinning | F2, F4, G1, L1 | 11 | W3 (2) | 2 | 15 |
-| **C** | Libraries | F3, E3, L3, E5 | 12 | – | 2 | 14 |
-| **D** | Our own FFT pipeline | E1, E2, L2 | 11 | W1 (2) | 2 | 15 |
-| **E** | Redistribution baselines and replication | R1, R2, R3, R4 | 12 | – | 2 + 1 | 15 |
-| **F** | Analysis, model and guide | F5, E4, G2, G3 | 12 | – | 2 | 14 |
+| **B** | Measurement protocol, pinning, baselines | F2, F4, G1, L1, E4 | 12 | – | 2 | 14 |
+| **C** | Libraries | F3, E3, L3 | 10 | W1 (2) | 2 | 14 |
+| **D** | Our own FFT pipeline | E1, E2, L2 | 11 | – | 2 + 1 | 14 |
+| **E** | Redistribution baselines and replication | R1, R2, R3, R4, E5 | 12 | – | 2 | 14 |
+| **F** | Analysis, model and guide | F5, G2, G3 | 10 | W3 (2) | 2 | 14 |
 
 **Report sections.** Each person writes the results of their own tasks, plus one general section:
 
@@ -54,8 +69,8 @@ between the streams.
 | A | experimental setup: hardware, compiler, **every flag** |
 | B | measurement method: timing, rotation, pinning |
 | C | related work and libraries |
-| D | background: distributed 3D FFT, slab vs pencil |
-| E | the methods M1–M4 and the decompositions; final consistency pass over the whole report (+1) |
+| D | background: distributed 3D FFT, slab vs pencil; final consistency pass over the whole report (+1) |
+| E | the methods M1–M4 and the decompositions |
 | F | model, guide, conclusions, abstract |
 
 ---
@@ -85,7 +100,7 @@ interface agreed at the kickoff, so the FFT pipeline (E1, E2) can call them.
 |---|---|---|---|---|---|---|
 | R1 | **Slab** z→y and z→x × M1, M2, M3 | E | 3 | F1, F2 | [leo/redist.c](leo/redist.c) (S07/S09), [Maximilian/exp_slab_*](Maximilian/) (S05/S11), [vatsal/src/redist.c](vatsal/src/redist.c) (S01/S03) | full sweep, 3 jobs |
 | R2 | **Pencil** x→y and y→z × M1, M3, M4 (heFFTe, 2DECOMP, COSTA); P = 8 grids 2×4 and 4×2; mapping row and col | E | 3 | F1, F2, F3 | [Maximilian/exp_p05_06.c](Maximilian/exp_p05_06.c), [exp_p07_08.cpp](Maximilian/exp_p07_08.cpp), [djordje/p11, p13](djordje/), [saksham redist_yz.c](saksham/saksham_bundle/saksham/src/redist_yz.c) | full sweep, 3 jobs |
-| R3 | **Block → x-pencil, block → z-slab, slab → pencil (X01)** × M1, M3 (the missing B05), COSTA. P = 8 (grid 2×2×2) and P = 16 (grid 2×2×4) | E | 4 | F1, F2, F3 | [leo/redist.c](leo/redist.c) (B01/B03), [djordje/b07, b09](djordje/), saksham `block_zslab` | full sweep, 3 jobs |
+| R3 | **Block → x-pencil, block → z-slab, slab → pencil (X01–X03)** × M1, M3, COSTA. P = 8 (grid 2×2×2) and P = 16 (grid 2×2×4). M3 for blocks (B05) and the X case are already written: merge branch `prathamesh/person5` first, then port and re-run | E | 2 | F1, F2, F3 | `leo/redist.c` from branch `prathamesh/person5` (B01/B03/B05, `--case slab_xpencil`), [djordje/b07, b09](djordje/), saksham `block_zslab` | full sweep, 3 jobs |
 | R4 | **Replication, redistribution part:** c = 2, one copy per socket. Measure the cost of creating the copy (partitioned → replicated) and the transpose that then stays inside one socket | E | 2 | R1 | – | time with and without creating the copy |
 
 ### E · End-to-end FFT (weeks 2–3, the core of the guide)
@@ -95,8 +110,8 @@ interface agreed at the kickoff, so the FFT pipeline (E1, E2) can call them.
 | E1 | **Our FFT pipeline, slab:** local FFTs with oneMKL DFTI, transpose pluggable (M1, M2, M3). Times every stage, runs forward and backward, compares the error with the P = 1 result | D | 4 | F1, F2, R1 | slab FFT runs with every method, time per stage in the CSV |
 | E2 | **Our FFT pipeline, pencil and block input:** grids Pr × Pc including 1 × P; input and output in 3D blocks; minimal shape set (cube, 2048×256×256, 1024×1024×128) | D | 4 | E1, R2, R3 | all decompositions × methods, 3 jobs |
 | E3 | **Library FFTs:** heFFTe (MKL; `use_pencils` on/off; alltoall, alltoallv, p2p, p2p_plined; `use_reorder`), 2DECOMP&FFT (MKL; `p_row` × `p_col` including 1 × P), oneMKL Cluster FFT (slab). The same configurations as E1 and E2 | C | 4 | F2, F3 | the same sweep as E1 and E2 |
-| E4 | **Single rank:** the whole 3D FFT with oneMKL on 1 rank with 1 thread, and with 16 threads (`OMP_PLACES=cores`). This is the reference for every speedup | F | 2 | F1, F2 | N = 16–1024, 3 jobs |
-| E5 | **Replication in the FFT:** slab FFT with c = 2 copies. Redundant x-FFTs, the transpose stays on one socket. Compare with the partitioned slab FFT, with and without creating the copy | C | 2 | R4, E1 | when does replication pay off? |
+| E4 | **Single rank:** the whole 3D FFT with oneMKL on 1 rank with 1 thread, and with 16 threads (`OMP_PLACES=cores`). This is the reference for every speedup | B | 2 | F1, F2 | N = 16–1024, 3 jobs |
+| E5 | **Replication in the FFT:** slab FFT with c = 2 copies. Redundant x-FFTs, the transpose stays on one socket. Compare with the partitioned slab FFT, with and without creating the copy | E | 2 | R4, E1 | when does replication pay off? |
 
 ### L · Pinning and division strategies (week 3)
 
@@ -114,21 +129,24 @@ interface agreed at the kickoff, so the FFT pipeline (E1, E2) can call them.
 | K2 | **Kernel variants:** current loop, `memcpy` per row, compiler-vectorized, AVX2 intrinsics, AVX2 with non-temporal stores, `mkl_zomatcopy`, M1 receiving directly into the output (no unpack). Measure at P = 1 and P = 16, contiguous runs from 512 B to 8 KB. Hand the best variant to E and D as "M1-opt" | A | 4 | K1 | M1-opt measured on all R cases |
 | K3 | **Hardware counters** (`perf stat`, if the cluster allows it). Check the write-allocate hypothesis: memory traffic is about 2× the bytes written with normal stores, about 1× with non-temporal stores | A | 2 | K2 | confirmed or refuted |
 
-### G · Model and guide (weeks 2–4)
+### G · Model and guide (weeks 1–4)
+
+The microbenchmarks have **already been measured** (section 0). G2 starts in week 1 with them; G1 only re-measures
+them once under the new rules.
 
 | ID | Task | Owner | PD | Needs | Done when |
 |---|---|---|---|---|---|
-| G1 | **Microbenchmarks:** ping-pong for one pair on the same socket and one pair across the sockets (α, β), `copy_bw` per number of ranks (γ). Starts from [Prathamesh/pingpong](Prathamesh/pingpong/) and [copy_bw.c](saksham/saksham_bundle/saksham/src/copy_bw.c) | B | 2 | F1 | α, β (same socket and across sockets) and γ in a table |
-| G2 | **α-β-γ model:** fitted **only** on G1, then predicts R, E and L. Table of errors; predicted crossovers between slab and pencil and between the methods | F | 4 | G1; R1–R3, E2, E3 for the check | the model and its error table |
+| G1 | **Re-run the existing ping-pong and `copy_bw` with buffer rotation and `flags.mk`** (1 short job; no new benchmark). Why it is needed: `pingpong.c` sends from and receives into the same buffer every time, so medium-sized messages come from the cache. On the same socket, messages of 128 KB–8 MB reach 10.4–10.7 GB/s per pair against the fitted 4.3 GB/s, 2.0–2.5× above the fit. Our transposes send exactly such messages (at P = 16, slab: 1 MiB per message at N = 256, 8 MiB at N = 512), and R and E will measure them with a cold cache | B | 1 | F1, F2 | α, β (same socket and across sockets) and γ with a cold cache, next to the old values |
+| G2 | **α-β-γ model.** Build it in week 1 from the existing fits, refit it on G1, then predict R, E and L without fitting to them. Table of errors; predicted crossovers between slab and pencil and between the methods. Points the model must handle: (1) β differs between messages that fit in the cache and messages that do not (see G1). (2) α from the ping-pong is 0.6–0.9 µs, but Saksham found about 2.5 µs per message inside the exchange (`message_size`), so the overhead per message depends on the method. (3) Across the sockets, 8 pairs reach about 10 GB/s in total in one direction; this agrees with Saksham's 22 GB/s for both directions together | F | 4 | existing fits (start); G1 (refit); R1–R3, E2, E3 (check) | the model and its error table |
 | G3 | **The guide:** per case, N and P the best decomposition, grid, placement, method and division. Heatmaps, a decision tree, the speedup over P = 1 and over heFFTe's defaults | F | 3 | G2, L1–L3, E5, K2 | the guide figures and the table for the report |
 
 ### W · Other workloads (only if there is time, from week 4)
 
 | ID | Task | Owner | PD | Needs |
 |---|---|---|---|---|
-| W1 | More shapes at constant volume: quasi-2D 4096×4096×8, long 64×64×32768, both axis orders | D | 2 | E2, E3 |
+| W1 | More shapes at constant volume: quasi-2D 4096×4096×8, long 64×64×32768, both axis orders | C | 2 | E2, E3 |
 | W2 | Uneven sizes: N ∈ {96, 100, 1000}, P ∈ {6, 12}, and the r2c output shape (N/2+1) × N × N | A | 2 | R1–R3, E2 |
-| W3 | Weak scaling: constant number of elements per rank (P = 2: 256×256×512 … P = 16: 512×512×1024) | B | 2 | E2, E3 |
+| W3 | Weak scaling: constant number of elements per rank (P = 2: 256×256×512 … P = 16: 512×512×1024) | F | 2 | E2, E3 |
 
 ---
 
@@ -149,17 +167,17 @@ flowchart LR
   subgraph WV2["Week 2 · baselines"]
     R1["R1 Slab · E"]
     R2["R2 Pencil · E"]
-    R3["R3 Block, X01 · E"]
+    R3["R3 Block, X01–X03 · E"]
     E1["E1 FFT slab · D"]
     E3["E3 Library FFTs · C"]
-    E4["E4 Single rank · F"]
-    G1["G1 Microbenchmarks · B"]
+    E4["E4 Single rank · B"]
+    G1["G1 Re-run ping-pong, copy_bw · B"]
     K1["K1 Assembly · A"]
   end
   subgraph WV3["Week 3 · strategies"]
     E2["E2 FFT pencil, block · D"]
     R4["R4 Replication redist · E"]
-    E5["E5 Replication FFT · C"]
+    E5["E5 Replication FFT · E"]
     L1["L1 Pinning · B"]
     L2["L2 Hybrid · D"]
     L3["L3 Block-cyclic · C"]
@@ -167,13 +185,13 @@ flowchart LR
   end
   subgraph WV4["Week 4 · model and guide"]
     K3["K3 Counters · A"]
-    G2["G2 Model · F"]
+    G2["G2 Model (started in week 1) · F"]
     G3["G3 Guide · F"]
   end
   subgraph WV5["If time"]
-    W1["W1 Shapes · D"]
+    W1["W1 Shapes · C"]
     W2["W2 Uneven · A"]
-    W3["W3 Weak scaling · B"]
+    W3["W3 Weak scaling · F"]
   end
 
   F0 --> F1 & F2 & F4
@@ -202,11 +220,11 @@ flowchart LR
   classDef pF fill:#dff5f5,stroke:#1f7a7a,color:#000
   class F0 pAll
   class F1,K1,K2,K3,W2 pA
-  class F2,F4,G1,L1,W3 pB
-  class F3,E3,L3,E5 pC
-  class E1,E2,L2,W1 pD
-  class R1,R2,R3,R4 pE
-  class F5,E4,G2,G3 pF
+  class F2,F4,G1,L1,E4 pB
+  class F3,E3,L3,W1 pC
+  class E1,E2,L2 pD
+  class R1,R2,R3,R4,E5 pE
+  class F5,G2,G3,W3 pF
 ```
 
 **Critical path:** F0 → F1 → F3 → R2/R3 → E2 → L1b / L2 → G2 → G3 → report. A delay in F1 or F3 delays everything,
@@ -221,38 +239,41 @@ inputs it needs are ready (it only needs the API agreed at the kickoff, not the 
 
 | Week | A | B | C | D | E | F |
 |---|---|---|---|---|---|---|
-| 1 | F1 toolchain | F2 timing protocol → F4 placements | F3 libraries (from day 3, needs F1's compiler); *E3 code* | *E1 code* (MKL on a laptop is enough) | *port R1–R3 to the harness and the F2 API* | F5 analysis script (needs only the CSV format); *E4 code* |
-| 2 | K1 assembly; *K2 code* | G1 microbenchmarks; *L1 rankfiles* | E3 runs | E1 runs; *E2 code* | R1, R2, R3 runs | E4 runs; plots of incoming R/E data |
-| 3 | K2 kernel variants, M1-opt | L1a pinning (redistribution) | L3 block-cyclic; E5 (after R4) | E2 runs; L2 hybrid | R4; support D with the transpose interface | G2 fit on G1 |
-| 4 | K3 counters; W2 | L1b pinning (e2e); W3 | finish E5; report | finish L2; W1 | report: methods; consistency pass | G2 check, G3 guide |
+| 1 | F1 toolchain | F2 timing protocol → F4 placements | F3 libraries (from day 3, needs F1's compiler); *E3 code* | *E1 code* (MKL on a laptop is enough) | *port R1–R3 (with the merged M3 and X case) to the harness and the F2 API* | F5 analysis script (needs only the CSV format); G2 first version from the existing ping-pong fits and `copy_bw` |
+| 2 | K1 assembly; *K2 code* | G1 re-run (1 short job); E4 single rank; *L1 rankfiles* | E3 runs | E1 runs; *E2 code* | R1, R2, R3 runs | G2 checked against the old results; plots of incoming R/E data |
+| 3 | K2 kernel variants, M1-opt | L1a pinning (redistribution) | L3 block-cyclic | E2 runs; L2 hybrid | R4 → E5 (E5 needs E1); support D with the transpose interface | G2 refit on G1, checked against the new R data |
+| 4 | K3 counters; W2 | L1b pinning (e2e) | W1; report | finish L2; report; consistency pass | finish E5; report: methods | G2 check against E, G3 guide; W3 |
 | 5 | report | report | report | report | report | report |
 
 **Hand-offs** (the producer delivers them, the consumer must not wait longer than needed):
 
 | From → to | What | When |
 |---|---|---|
+| owners of open branches → everyone | every open branch merged into `main` (section 0) | before the kickoff |
 | B → everyone | `common.h` API and CSV format (F2) | day 2 |
 | A → C, everyone | compiler and `flags.mk` (F1) | day 3 |
 | C → E | library builds for the M4 parts of R2 and R3 (F3) | end of week 1 |
 | E → D | transposes with the agreed interface (R1, then R2 and R3) | during week 2 |
 | A → E, D | best pack variant as M1-opt (K2) | end of week 3 |
-| B → F | α, β, γ (G1) | end of week 2 |
+| B → F | α, β, γ re-measured with a cold cache (G1) | end of week 2 |
 | everyone → F | CSVs in `results/<task>/` | as soon as a sweep is done |
 
 ---
 
 ## 6. Decisions at the kickoff (F0)
 
-1. **One benchmark harness for all R tasks.** Candidates:
+1. **Is every open branch merged?** Check section 0 against `git branch -r`. Everyone says what they have finished
+   that is not on `main`.
+2. **One benchmark harness for all R tasks.** Candidates:
    - [Maximilian/test/driver.c](Maximilian/test/driver.c): one driver for all experiments, checks before timing, cache flush, reads the bindings back, env file;
-   - [leo/redist.c](leo/redist.c): source of most current results.
-2. **Interface of a transpose** for the FFT pipeline, e.g. `plan = transpose_create(case, method, grid, comm)` and
+   - [leo/redist.c](leo/redist.c): source of most current results; on branch `prathamesh/person5` it also has M3 and the X case.
+3. **Interface of a transpose** for the FFT pipeline, e.g. `plan = transpose_create(case, method, grid, comm)` and
    `transpose_exec(plan, in, out)`.
-3. **Fixed values:** W (20–50), the rule for the rotation count k, the flag set in `flags.mk`.
-4. **Fortran/2DECOMP:** rebuild Open MPI with `ifx`, or keep gfortran for 2DECOMP and document that.
-5. **Minimal shape set** for E2 and E3. Proposal: 512³, 2048×256×256, 1024×1024×128.
-6. **Split of the remaining `dphpc_4gpu` hours** between the streams.
-7. **Fallbacks:**
+4. **Fixed values:** W (20–50), the rule for the rotation count k, the flag set in `flags.mk`.
+5. **Fortran/2DECOMP:** rebuild Open MPI with `ifx`, or keep gfortran for 2DECOMP and document that.
+6. **Minimal shape set** for E2 and E3. Proposal: 512³, 2048×256×256, 1024×1024×128.
+7. **Split of the remaining `dphpc_4gpu` hours** between the streams.
+8. **Fallbacks:**
    - If oneAPI does not work by day 3, measure with gcc and the same `flags.mk` and document the exception.
    - If a library does not build with icx, use its gcc build and document it.
 
@@ -266,7 +287,7 @@ inputs it needs are ready (it only needs the API agreed at the kickoff, not the 
 | Switch to icx/icpx | F1, F3 |
 | oneMKL for M4 | F3, E3 (Cluster FFT, MKL backends), E1 (local FFTs), K2 (`mkl_zomatcopy`) |
 | 20–50 warm-up, median over 20, groups for the std | F2 |
-| Buffer rotation (i mod 6) against L3 effects | F2 |
+| Buffer rotation (i mod 6) against L3 effects | F2, G1 |
 | Different pinnings | F4, L1 |
 | Partitioning and/or replication | R4, E5, L3, L2 |
 | Connect to the e2e FFT and explain what is faster | E1–E5, G2, G3 |
