@@ -30,7 +30,7 @@ person, first come first served.
 | Person | When | Tasks | Report section | Claimed by |
 |---|---|---|---|---|
 | **A** | start (weeks 1–2) | T1, T4, T5, T6 | experimental setup: hardware, compiler, every flag, libraries | |
-| **B** | start (weeks 1–2) | T2, T3 | measurement method; the methods M1–M4 as implemented in `leo/redist.c` | |
+| **B** | start (weeks 1–2) | T2, T3 | measurement method; the methods M1–M4 as implemented in `leo/redist.c` | Djordje |
 | **C** | middle (weeks 2–3) | T7, T8 | results: redistribution; data starting on one rank | |
 | **D** | middle (weeks 2–3) | T9, T10 | background: distributed 3D FFT; results: our FFT pipeline, end to end from one rank | |
 | **E** | end (weeks 3–4) | T11, T12 | related work (libraries); results: library FFTs, replication, end-to-end comparison | |
