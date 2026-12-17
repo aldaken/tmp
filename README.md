@@ -74,8 +74,9 @@ jobs/submit.sh S07 B01         # submit
 NS="64 128" jobs/submit.sh leo # a group of rows, only some sizes
 ```
 Jobs are not exclusive: other jobs can share the machine. The cluster decides where a job runs (it ignores
-`--nodelist`, and `--constraint` makes it allocate only 8 CPUs): `dphpc_4gpu` jobs ran on three different
-1080 Ti machines with the same CPU. Every CSV line records `host` and `job`.
+`--nodelist` and `--exclude`, and naming the GPU model with `--constraint` or `--gpus=1080ti:4` makes it allocate
+only 8 CPUs). `jobs/submit.sh` therefore asks with `--prefer=1080ti`, and `jobs/run_list.sbatch` stops right away
+if the node does not have the 1080 Ti nodes' CPU (Xeon E5-2630 v4). Every CSV line records `host` and `job`.
 Repeat a sweep in several jobs: without pinning the same run differed by about 50% between jobs at N=64
 and by about 4% from N=256 on; with pinning the spread is below about 3.5%.
 

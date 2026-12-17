@@ -5,6 +5,8 @@
 #   RUNS          file with one run per line:  ROW P N BINARY ARGS...
 #   MPIRUN_FLAGS  flags for mpirun (default below)
 #   MAP_BY        rank placement over the two sockets: halves (default), scatter or compact
+#   REQUIRE_CPU   the job stops unless the node has this CPU (default: the 1080 Ti nodes' E5-2630 v4;
+#                 REQUIRE_CPU= runs anywhere, e.g. for tests)
 #
 #SBATCH --nodes=1
 #SBATCH --output=results/logs/%x-%j.out
@@ -43,8 +45,19 @@ map_flags() {   # argument: number of ranks P
     esac
 }
 
+cpu=$(lscpu | sed -n 's/^Model name: *//p')
 echo "host=$(hostname) cores=$(nproc) job=${SLURM_JOB_ID} date=$(date -Is)"
-echo "cpu=$(lscpu | sed -n 's/^Model name: *//p')"
+echo "cpu=${cpu}"
+
+# Node guard. All results must come from the same CPU, the one of the 1080 Ti nodes. submit.sh asks
+# for these nodes with --prefer, which Slurm may ignore when they are all busy, so check here and stop
+# before anything is measured. Resubmit the same rows later (jobs/submit.sh ...).
+REQUIRE_CPU=${REQUIRE_CPU-E5-2630 v4}
+if [[ -n ${REQUIRE_CPU} && ${cpu} != *"${REQUIRE_CPU}"* ]]; then
+    echo "WRONG NODE: $(hostname) has '${cpu}', but results must come from a '${REQUIRE_CPU}' node" \
+         "(1080 Ti). Nothing was run; submit the same rows again." >&2
+    exit 1
+fi
 echo "mpirun flags: ${MPIRUN_FLAGS}   placement: ${MAP_BY}"
 
 # The list is read on file descriptor 3, so mpirun cannot swallow it through stdin.
