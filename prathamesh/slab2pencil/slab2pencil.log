@@ -1,0 +1,90 @@
+######## job 3961
+host=studgpu-node06.inf.ethz.ch cores=16 tasks=16 job=3961
+cpu=Intel(R) Xeon(R) CPU E5-2630 v4 @ 2.20GHz
+sockets=2 NUMA node0 CPU(s): 0-9;NUMA node1 CPU(s): 10-19
+cpus allowed for this job: 0-7,10-17
+mpirun flags: --oversubscribe --mca btl_vader_single_copy_mechanism none --report-bindings --map-by core --bind-to core:overload-allowed
+=== P=4, N=64,128,256,512,1024 10:36:06
+[studgpu-node06.inf.ethz.ch:2688582] MCW rank 1 bound to socket 0[core 1[hwt 0]]: [./B/./././././.][./././././././.]
+[studgpu-node06.inf.ethz.ch:2688582] MCW rank 2 bound to socket 0[core 2[hwt 0]]: [././B/././././.][./././././././.]
+[studgpu-node06.inf.ethz.ch:2688582] MCW rank 3 bound to socket 0[core 3[hwt 0]]: [./././B/./././.][./././././././.]
+[studgpu-node06.inf.ethz.ch:2688582] MCW rank 0 bound to socket 0[core 0[hwt 0]]: [B/././././././.][./././././././.]
+=== P=16, N=64,128,256,512,1024 10:40:13
+[studgpu-node06.inf.ethz.ch:2688629] MCW rank 15 bound to socket 1[core 15[hwt 0]]: [./././././././.][./././././././B]
+[studgpu-node06.inf.ethz.ch:2688629] MCW rank 0 bound to socket 0[core 0[hwt 0]]: [B/././././././.][./././././././.]
+[studgpu-node06.inf.ethz.ch:2688629] MCW rank 1 bound to socket 0[core 1[hwt 0]]: [./B/./././././.][./././././././.]
+[studgpu-node06.inf.ethz.ch:2688629] MCW rank 2 bound to socket 0[core 2[hwt 0]]: [././B/././././.][./././././././.]
+[studgpu-node06.inf.ethz.ch:2688629] MCW rank 3 bound to socket 0[core 3[hwt 0]]: [./././B/./././.][./././././././.]
+[studgpu-node06.inf.ethz.ch:2688629] MCW rank 4 bound to socket 0[core 4[hwt 0]]: [././././B/././.][./././././././.]
+[studgpu-node06.inf.ethz.ch:2688629] MCW rank 5 bound to socket 0[core 5[hwt 0]]: [./././././B/./.][./././././././.]
+[studgpu-node06.inf.ethz.ch:2688629] MCW rank 6 bound to socket 0[core 6[hwt 0]]: [././././././B/.][./././././././.]
+[studgpu-node06.inf.ethz.ch:2688629] MCW rank 7 bound to socket 0[core 7[hwt 0]]: [./././././././B][./././././././.]
+[studgpu-node06.inf.ethz.ch:2688629] MCW rank 8 bound to socket 1[core 8[hwt 0]]: [./././././././.][B/././././././.]
+[studgpu-node06.inf.ethz.ch:2688629] MCW rank 9 bound to socket 1[core 9[hwt 0]]: [./././././././.][./B/./././././.]
+[studgpu-node06.inf.ethz.ch:2688629] MCW rank 10 bound to socket 1[core 10[hwt 0]]: [./././././././.][././B/././././.]
+[studgpu-node06.inf.ethz.ch:2688629] MCW rank 11 bound to socket 1[core 11[hwt 0]]: [./././././././.][./././B/./././.]
+[studgpu-node06.inf.ethz.ch:2688629] MCW rank 12 bound to socket 1[core 12[hwt 0]]: [./././././././.][././././B/././.]
+[studgpu-node06.inf.ethz.ch:2688629] MCW rank 13 bound to socket 1[core 13[hwt 0]]: [./././././././.][./././././B/./.]
+[studgpu-node06.inf.ethz.ch:2688629] MCW rank 14 bound to socket 1[core 14[hwt 0]]: [./././././././.][././././././B/.]
+=== done 10:42:14. Results in results_3961/.
+Sheet, rows X01-X03: exchange_us at N=256, P=16 (X01 = M1, X02 = M2, X03 = M3).
+######## job 3962
+host=studgpu-node06.inf.ethz.ch cores=16 tasks=16 job=3962
+cpu=Intel(R) Xeon(R) CPU E5-2630 v4 @ 2.20GHz
+sockets=2 NUMA node0 CPU(s): 0-9;NUMA node1 CPU(s): 10-19
+cpus allowed for this job: 0-7,10-17
+mpirun flags: --oversubscribe --mca btl_vader_single_copy_mechanism none --report-bindings --map-by core --bind-to core:overload-allowed
+=== P=4, N=64,128,256,512,1024 10:42:14
+[studgpu-node06.inf.ethz.ch:2688750] MCW rank 0 bound to socket 0[core 0[hwt 0]]: [B/././././././.][./././././././.]
+[studgpu-node06.inf.ethz.ch:2688750] MCW rank 1 bound to socket 0[core 1[hwt 0]]: [./B/./././././.][./././././././.]
+[studgpu-node06.inf.ethz.ch:2688750] MCW rank 2 bound to socket 0[core 2[hwt 0]]: [././B/././././.][./././././././.]
+[studgpu-node06.inf.ethz.ch:2688750] MCW rank 3 bound to socket 0[core 3[hwt 0]]: [./././B/./././.][./././././././.]
+=== P=16, N=64,128,256,512,1024 10:46:12
+[studgpu-node06.inf.ethz.ch:2688797] MCW rank 8 bound to socket 1[core 8[hwt 0]]: [./././././././.][B/././././././.]
+[studgpu-node06.inf.ethz.ch:2688797] MCW rank 9 bound to socket 1[core 9[hwt 0]]: [./././././././.][./B/./././././.]
+[studgpu-node06.inf.ethz.ch:2688797] MCW rank 10 bound to socket 1[core 10[hwt 0]]: [./././././././.][././B/././././.]
+[studgpu-node06.inf.ethz.ch:2688797] MCW rank 11 bound to socket 1[core 11[hwt 0]]: [./././././././.][./././B/./././.]
+[studgpu-node06.inf.ethz.ch:2688797] MCW rank 12 bound to socket 1[core 12[hwt 0]]: [./././././././.][././././B/././.]
+[studgpu-node06.inf.ethz.ch:2688797] MCW rank 13 bound to socket 1[core 13[hwt 0]]: [./././././././.][./././././B/./.]
+[studgpu-node06.inf.ethz.ch:2688797] MCW rank 14 bound to socket 1[core 14[hwt 0]]: [./././././././.][././././././B/.]
+[studgpu-node06.inf.ethz.ch:2688797] MCW rank 15 bound to socket 1[core 15[hwt 0]]: [./././././././.][./././././././B]
+[studgpu-node06.inf.ethz.ch:2688797] MCW rank 0 bound to socket 0[core 0[hwt 0]]: [B/././././././.][./././././././.]
+[studgpu-node06.inf.ethz.ch:2688797] MCW rank 1 bound to socket 0[core 1[hwt 0]]: [./B/./././././.][./././././././.]
+[studgpu-node06.inf.ethz.ch:2688797] MCW rank 2 bound to socket 0[core 2[hwt 0]]: [././B/././././.][./././././././.]
+[studgpu-node06.inf.ethz.ch:2688797] MCW rank 3 bound to socket 0[core 3[hwt 0]]: [./././B/./././.][./././././././.]
+[studgpu-node06.inf.ethz.ch:2688797] MCW rank 4 bound to socket 0[core 4[hwt 0]]: [././././B/././.][./././././././.]
+[studgpu-node06.inf.ethz.ch:2688797] MCW rank 5 bound to socket 0[core 5[hwt 0]]: [./././././B/./.][./././././././.]
+[studgpu-node06.inf.ethz.ch:2688797] MCW rank 6 bound to socket 0[core 6[hwt 0]]: [././././././B/.][./././././././.]
+[studgpu-node06.inf.ethz.ch:2688797] MCW rank 7 bound to socket 0[core 7[hwt 0]]: [./././././././B][./././././././.]
+=== done 10:48:12. Results in results_3962/.
+Sheet, rows X01-X03: exchange_us at N=256, P=16 (X01 = M1, X02 = M2, X03 = M3).
+######## job 3963
+host=studgpu-node06.inf.ethz.ch cores=16 tasks=16 job=3963
+cpu=Intel(R) Xeon(R) CPU E5-2630 v4 @ 2.20GHz
+sockets=2 NUMA node0 CPU(s): 0-9;NUMA node1 CPU(s): 10-19
+cpus allowed for this job: 0-7,10-17
+mpirun flags: --oversubscribe --mca btl_vader_single_copy_mechanism none --report-bindings
+=== P=4, N=64,128,256,512,1024 10:48:13
+[studgpu-node06.inf.ethz.ch:2688927] MCW rank 0 is not bound (or bound to all available processors)
+[studgpu-node06.inf.ethz.ch:2688928] MCW rank 1 is not bound (or bound to all available processors)
+[studgpu-node06.inf.ethz.ch:2688931] MCW rank 3 is not bound (or bound to all available processors)
+[studgpu-node06.inf.ethz.ch:2688929] MCW rank 2 is not bound (or bound to all available processors)
+=== P=16, N=64,128,256,512,1024 10:52:34
+[studgpu-node06.inf.ethz.ch:2688967] MCW rank 0 is not bound (or bound to all available processors)
+[studgpu-node06.inf.ethz.ch:2688968] MCW rank 1 is not bound (or bound to all available processors)
+[studgpu-node06.inf.ethz.ch:2688969] MCW rank 2 is not bound (or bound to all available processors)
+[studgpu-node06.inf.ethz.ch:2688976] MCW rank 5 is not bound (or bound to all available processors)
+[studgpu-node06.inf.ethz.ch:2688971] MCW rank 3 is not bound (or bound to all available processors)
+[studgpu-node06.inf.ethz.ch:2688991] MCW rank 10 is not bound (or bound to all available processors)
+[studgpu-node06.inf.ethz.ch:2688978] MCW rank 6 is not bound (or bound to all available processors)
+[studgpu-node06.inf.ethz.ch:2689005] MCW rank 14 is not bound (or bound to all available processors)
+[studgpu-node06.inf.ethz.ch:2688974] MCW rank 4 is not bound (or bound to all available processors)
+[studgpu-node06.inf.ethz.ch:2688988] MCW rank 9 is not bound (or bound to all available processors)
+[studgpu-node06.inf.ethz.ch:2689008] MCW rank 15 is not bound (or bound to all available processors)
+[studgpu-node06.inf.ethz.ch:2688995] MCW rank 11 is not bound (or bound to all available processors)
+[studgpu-node06.inf.ethz.ch:2688983] MCW rank 7 is not bound (or bound to all available processors)
+[studgpu-node06.inf.ethz.ch:2689000] MCW rank 12 is not bound (or bound to all available processors)
+[studgpu-node06.inf.ethz.ch:2689003] MCW rank 13 is not bound (or bound to all available processors)
+[studgpu-node06.inf.ethz.ch:2688986] MCW rank 8 is not bound (or bound to all available processors)
+=== done 10:54:40. Results in results_3963/.
+Sheet, rows X01-X03: exchange_us at N=256, P=16 (X01 = M1, X02 = M2, X03 = M3).

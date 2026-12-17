@@ -1,0 +1,33 @@
+intranode_1pairs_crosssocket.csv  [1 pair(s), cross-node=no, crosssocket]
+  alpha (latency)          =    0.772 µs   (fit over <= 1024 B)
+  bandwidth, median pair   =    3.506 GB/s (fit over >= 1048576 B)
+  bandwidth, slowest pair  =    3.506 GB/s
+  break-even message size  =     2707 B    (smaller: latency-bound, larger: bandwidth-bound)
+  alpha 95% CI             =    0.767 – 0.777 µs
+  bandwidth 95% CI         =    3.486 – 3.533 GB/s
+  points, 95% CI           = within ±4.1% of the median (widest at 131072 B)
+intranode_2pairs_crosssocket.csv  [2 pair(s), cross-node=no, crosssocket]
+  alpha (latency)          =    0.756 µs   (fit over <= 1024 B)
+  bandwidth, median pair   =    3.382 GB/s (fit over >= 1048576 B)
+  bandwidth, slowest pair  =    3.315 GB/s
+  break-even message size  =     2556 B    (smaller: latency-bound, larger: bandwidth-bound)
+  alpha 95% CI             =    0.754 – 0.758 µs
+  bandwidth 95% CI         =    3.378 – 3.385 GB/s
+  points, 95% CI           = within ±1.2% of the median (widest at 1024 B)
+intranode_4pairs_crosssocket.csv  [4 pair(s), cross-node=no, crosssocket]
+  alpha (latency)          =    0.833 µs   (fit over <= 1024 B)
+  bandwidth, median pair   =    2.428 GB/s (fit over >= 1048576 B)
+  bandwidth, slowest pair  =    2.428 GB/s
+  break-even message size  =     2023 B    (smaller: latency-bound, larger: bandwidth-bound)
+  alpha 95% CI             =    0.830 – 0.839 µs
+  bandwidth 95% CI         =    2.427 – 2.430 GB/s
+  points, 95% CI           = within ±2.2% of the median (widest at 1024 B)
+intranode_8pairs_crosssocket.csv  [8 pair(s), cross-node=no, crosssocket]
+  alpha (latency)          =    0.904 µs   (fit over <= 1024 B)
+  bandwidth, median pair   =    1.258 GB/s (fit over >= 1048576 B)
+  bandwidth, slowest pair  =    1.255 GB/s
+  break-even message size  =     1137 B    (smaller: latency-bound, larger: bandwidth-bound)
+  alpha 95% CI             =    0.902 – 0.906 µs
+  bandwidth 95% CI         =    1.256 – 1.259 GB/s
+  points, 95% CI           = within ±0.9% of the median (widest at 256 B)
+plot saved to crosssocket.png

@@ -13,8 +13,16 @@
 // Common CLI + timing config
 struct RunConfig {
     long N;
+    long Nx;
+    long Ny;
+    long Nz;
     int iterations;
     int warmup;
+    int groups;
+    int group_size;
+    int pr;
+    int pc;
+    int rot_k;
     bool verify;
     bool verbose;
     bool help;
@@ -23,18 +31,38 @@ struct RunConfig {
     const char *raw;
     const char *placement;
     const char *backend;
+    const char *build;
+    double std_us[4];
 };
+
+static inline int buffer_rotation_k(long N, long bytes_per_elem);
 
 // run option parsing
 static inline struct RunConfig parse_input(int argc, char **argv) {
-    struct RunConfig c = {256, 50, 10, true, false, false, "", NULL, NULL, "", "cpu"};
+    struct RunConfig c = {256, 0, 0, 0, 100, 20, 5, 20, 0, 0, 1,
+                          true, false, false, "", NULL, NULL, "", "cpu", NULL,
+                          {0.0, 0.0, 0.0, 0.0}};
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "-N") && i + 1 < argc)
             c.N = atol(argv[++i]);
+        else if (!strcmp(argv[i], "--Nx") && i + 1 < argc)
+            c.Nx = atol(argv[++i]);
+        else if (!strcmp(argv[i], "--Ny") && i + 1 < argc)
+            c.Ny = atol(argv[++i]);
+        else if (!strcmp(argv[i], "--Nz") && i + 1 < argc)
+            c.Nz = atol(argv[++i]);
         else if (!strcmp(argv[i], "--iters") && i + 1 < argc)
             c.iterations = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--warmup") && i + 1 < argc)
             c.warmup = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--pr") && i + 1 < argc)
+            c.pr = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--pc") && i + 1 < argc)
+            c.pc = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--rot-k") && i + 1 < argc)
+            c.rot_k = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--build") && i + 1 < argc)
+            c.build = argv[++i];
         else if (!strcmp(argv[i], "-check"))
             c.verify = true;
         else if (!strcmp(argv[i], "-no-check"))
@@ -52,7 +80,46 @@ static inline struct RunConfig parse_input(int argc, char **argv) {
         else if (!strcmp(argv[i], "-h") || !strcmp(argv[i], "--help"))
             c.help = true;
     }
+    if (c.Nx == 0)
+        c.Nx = c.N;
+    if (c.Ny == 0)
+        c.Ny = c.N;
+    if (c.Nz == 0)
+        c.Nz = c.N;
+    if (c.rot_k < 1)
+        c.rot_k = 1;
+    if (c.rot_k == 1)
+        c.rot_k = buffer_rotation_k(c.N, 16);
+    c.group_size = 20;
+    c.groups = c.iterations / c.group_size;
+    if (c.groups < 1)
+        c.groups = 1;
+    if (!c.build)
+        c.build = getenv("DPHPC_BUILD");
     return c;
+}
+
+/* Select k=6 for the 128-512 cube range, k=1 at 1024, and cold-cache
+ * sets sized to at least 100 MiB for smaller cubes. */
+static inline int buffer_rotation_k(long N, long bytes_per_elem) {
+    if (N >= 128 && N <= 512)
+        return 6;
+    if (N >= 1024)
+        return 1;
+    if (N <= 0)
+        return 1;
+    long footprint = N * N * N * bytes_per_elem;
+    if (footprint <= 0)
+        return 1;
+    long hundred_mib = 100L * 1024L * 1024L;
+    long k = (hundred_mib + footprint - 1) / footprint;
+    return k < 1 ? 1 : (int)k;
+}
+
+static inline int buffer_rotation_index(int run_index, int k) {
+    if (k < 1)
+        k = 1;
+    return ((run_index % k) + k) % k;
 }
 
 static inline int cmp_double(const void *a, const void *b) {
@@ -88,7 +155,7 @@ static inline int count_nodes(MPI_Comm comm) {
 /* Reduce every iteration across ranks (slowest rank per iteration) and on
  * rank 0 compute median + 95% CI per phase.  Appends to --raw on rank 0.
  * med/lo/hi are ordered [pack, exchange, unpack, total]. */
-static inline void finalize_timing(const struct RunConfig *c,
+static inline void finalize_timing(struct RunConfig *c,
                                    const char *case_name, const char *method_name,
                                    int P, long N,
                                    const double *t[4], MPI_Comm comm,
@@ -103,10 +170,39 @@ static inline void finalize_timing(const struct RunConfig *c,
     MPI_Comm_rank(comm, &rank);
     if (rank == 0) {
         double *col = (double *)malloc((size_t)iters * sizeof(double));
+        double *group_medians = (double *)malloc((size_t)c->groups * sizeof(double));
         for (int k = 0; k < 4; k++) {
             memcpy(col, tmax[k], (size_t)iters * sizeof(double));
             median_ci(col, iters, &med[k], &lo[k], &hi[k]);
+
+            int group_count = c->groups;
+            if (iters / c->group_size < group_count)
+                group_count = iters / c->group_size;
+            for (int g = 0; g < group_count; g++) {
+                int count = c->group_size;
+                if (g == group_count - 1 && iters - g * c->group_size < count)
+                    count = iters - g * c->group_size;
+                double *group = (double *)malloc((size_t)count * sizeof(double));
+                memcpy(group, tmax[k] + g * c->group_size,
+                       (size_t)count * sizeof(double));
+                double dummy_lo, dummy_hi;
+                median_ci(group, count, &group_medians[g], &dummy_lo, &dummy_hi);
+                free(group);
+            }
+            double mean = 0.0;
+            for (int g = 0; g < group_count; g++)
+                mean += group_medians[g];
+            mean /= group_count;
+            double variance = 0.0;
+            for (int g = 0; g < group_count; g++) {
+                double d = group_medians[g] - mean;
+                variance += d * d;
+            }
+            c->std_us[k] = group_count > 1
+                                ? sqrt(variance / (group_count - 1))
+                                : 0.0;
         }
+        free(group_medians);
         free(col);
         if (c->raw && c->raw[0]) {
             FILE *f = fopen(c->raw, "a");
@@ -144,20 +240,27 @@ static inline void emit_csv(const struct RunConfig *c,
     snprintf(nodes_str, sizeof nodes_str, "%d", nodes);
 
     static const char *header =
-        "id,case,method,N,P,from_grid,to_grid,placement,nodes,iters,"
-        "pack_us,exchange_us,unpack_us,total_us,total_ci_lo_us,total_ci_hi_us,"
-        "exchange_ci_lo_us,exchange_ci_hi_us,max_bytes_per_rank,max_msgs_per_rank,"
-        "correct,backend,host,job\n";
+        "id,case,method,N,P,Nx,Ny,Nz,pr,pc,rot_k,build,from_grid,to_grid,"
+        "placement,nodes,iters,groups,group_size,"
+        "pack_us,exchange_us,unpack_us,total_us,std_us,"
+        "total_ci_lo_us,total_ci_hi_us,exchange_ci_lo_us,exchange_ci_hi_us,"
+        "max_bytes_per_rank,max_msgs_per_rank,correct,backend,host,job\n";
 
     char line[1024];
     snprintf(line, sizeof line,
-             "%s,%s,%s,%ld,%d,%s,%s,%s,%s,%d,"
-             "%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%ld,%ld,%s,%s,%s,%s\n",
+             "%s,%s,%s,%ld,%d,%ld,%ld,%ld,%d,%d,%d,%s,%s,%s,%s,%s,%d,%d,%d,"
+             "%.3f,%.3f,%.3f,%.3f,%.3f,"
+             "%.3f,%.3f,%.3f,%.3f,%ld,%ld,%s,%s,%s,%s\n",
              c->id && c->id[0] ? c->id : "?",
              case_name, method_name, N, P,
+             c->Nx, c->Ny, c->Nz,
+             c->pr > 0 ? c->pr : P, c->pc > 0 ? c->pc : 1,
+             c->rot_k,
+             c->build && c->build[0] ? c->build : "unknown",
              from_grid, to_grid, placement ? placement : "",
-             nodes_str, c->iterations,
+             nodes_str, c->iterations, c->groups, c->group_size,
              med[0], med[1], med[2], med[3],
+             c->std_us[3],
              lo[3], hi[3], lo[1], hi[1],
              max_bytes_per_rank, max_msgs_per_rank,
              correct ? "yes" : "NO", c->backend && c->backend[0] ? c->backend : "cpu",

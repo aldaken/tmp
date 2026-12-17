@@ -1,0 +1,9 @@
+x1. No unpack time for slabv2pencil
+
+2. Same M3 time in slabv2pencil
+
+3. Show confidence intervals in the ping pong case
+
+4. Show stability in the ping pong model (the decrease in alpha and beta will not be infinite - check this)
+
+5. 

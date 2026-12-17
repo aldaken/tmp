@@ -39,6 +39,7 @@ ENV/
 .DS_Store
 Thumbs.db
 .vscode/
+.ccls-cache
 
 # Leo's benchmark
 leo/redist

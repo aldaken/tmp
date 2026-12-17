@@ -53,6 +53,7 @@ S07   | 2,4,8,16 | leo/redist | --case slab_zx --method alltoallv ${LEO_ARGS}
 S09   | 2,4,8,16 | leo/redist | --case slab_zx --method p2p ${LEO_ARGS}
 B01   | 8,16   | leo/redist | --case block_xpencil --method alltoallv ${LEO_ARGS}
 B03   | 8,16   | leo/redist | --case block_xpencil --method p2p ${LEO_ARGS}
+B05   | 8,16   | leo/redist | --case block_xpencil --method alltoallw ${LEO_ARGS}
 # Example for another binary (uncomment and adapt):
 # S01 | 4,16   | vatsal/s01_slab_z_to_y | -N {N} -iter 50 -warmup 10 -check
 # djordje's executables
@@ -65,7 +66,7 @@ B03   | 8,16   | leo/redist | --case block_xpencil --method p2p ${LEO_ARGS}
 # Rows of the plan that need several nodes.
 BLOCKED="S02 S04 S06 S08 S10 S12 P02 P04 P06 P08 P09 P10 P12 P14 P16 P18 P19 P20 B02 B04 B06 B08 B10 B12 X01 X02 X03"
 
-declare -A ROW_GROUPS=( [leo]="S07 S09 B01 B03" [djordje]="P11 P13 B07 B09" )
+declare -A ROW_GROUPS=( [leo]="S07 S09 B01 B03" [prathamesh]="B05" [djordje]="P11 P13 B07 B09" )
 
 trim() { local s=$1; s="${s#"${s%%[![:space:]]*}"}"; s="${s%"${s##*[![:space:]]}"}"; printf '%s' "$s"; }
 
