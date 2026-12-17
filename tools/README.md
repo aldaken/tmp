@@ -2,14 +2,16 @@
 
 Everything is built with Intel `icx`/`icpx` 2026.2.1, oneMKL 2026.2 and the cluster's Open MPI 4.1.6,
 using the flags in [flags.mk](../flags.mk) (`-O3 -march=broadwell -fp-model=precise`) and one thread per rank.
+The same script builds the libraries for M4 and the library FFTs (T4): heFFTe 2.4.1, 2DECOMP&FFT 2.2.0
+(with gfortran) and COSTA 2.3.3, plus oneMKL's Cluster FFT.
 
 ## Install once
 
 Each team member installs it in their own account (2.3 GB in scratch). From the repository root on the cluster:
 
 ```bash
-tools/install.sh download    # login node: downloads and checks the pinned packages
-sbatch tools/install.sh      # installs into /scratch/users/$USER/opt and tests it
+tools/install.sh download    # login node: downloads and checks the pinned packages and sources
+sbatch tools/install.sh      # installs into /scratch/users/$USER/opt, builds the libraries, tests all
 ```
 
 The log `install-<jobid>.log` must end with `check passed`.
@@ -34,7 +36,9 @@ prog: prog.c
 ```
 
 `flags.mk` defines `MPICC`, `MPICXX`, `OPTFLAGS`, `MKL_LIBS` and `BUILD_INFO` (compiler, version and flags,
-for the CSV column `build`).
+for the CSV column `build`). For the libraries it adds `HEFFTE_CFLAGS`/`HEFFTE_LIBS`, `COSTA_CFLAGS`/`COSTA_LIBS`,
+`DECOMP_FFLAGS`/`DECOMP_LIBS` and `CDFT_LIBS`; [checks/Makefile](checks/Makefile) shows how each is used.
+Programs with 2DECOMP are linked with `$(MPICC)` or `$(MPICXX)`, not with the Fortran compiler.
 
 ## Settings
 
