@@ -3,6 +3,7 @@
 # Do not call directly: use jobs/submit.sh, which writes the list and sets RUNS.
 #
 #   RUNS          file with one run per line:  ROW P N BINARY ARGS...
+#   NRUNS         number of runs in RUNS (set by submit.sh); the job waits until it sees them all
 #   MPIRUN_FLAGS  flags for mpirun (default below)
 #   MAP_BY        rank placement over the two sockets: halves (default), scatter or compact
 #   REQUIRE_CPU   the job stops unless the node has this CPU (default: the 1080 Ti nodes' E5-2630 v4;
@@ -63,12 +64,33 @@ if [[ -n ${REQUIRE_CPU} && ${cpu} != *"${REQUIRE_CPU}"* ]]; then
 fi
 echo "mpirun flags: ${MPIRUN_FLAGS}   placement: ${MAP_BY}"
 
+# submit.sh writes the run list on the login node right before sbatch. A job that starts within the
+# same second on another node may not see the file's contents yet (shared file system): job 17112
+# read an empty list, ran nothing and still ended as COMPLETED. So wait until all runs are visible.
+count_runs() { grep -c -v -E '^[[:space:]]*(#|$)' "${RUNS}" 2> /dev/null || true; }
+for (( waited = 0; waited < 60; waited++ )); do
+    seen=$(count_runs)
+    (( seen > 0 )) && [[ -z ${NRUNS:-} || ${seen} -ge ${NRUNS} ]] && break
+    echo "waiting for the run list ${RUNS}: ${seen} of ${NRUNS:-?} runs visible"
+    sleep 1
+done
+echo "run list: ${RUNS} (${seen} runs)"
+
 # The list is read on file descriptor 3, so mpirun cannot swallow it through stdin.
+ran=0
 while read -r -u 3 row P N bin args; do
     [[ -z ${row} || ${row} == \#* ]] && continue
+    ran=$((ran + 1))
     map=$(map_flags "${P}")
     echo "=== ${row} P=${P} N=${N}: ${bin} ${args}"
     # shellcheck disable=SC2086   # flags and args are meant to be split into words
     mpirun ${MPIRUN_FLAGS} ${map} -np "${P}" "${bin}" ${args} < /dev/null \
         || echo "FAILED: ${row} P=${P} N=${N} (exit $?), see above"
 done 3< "${RUNS}"
+
+# A job that ran nothing must not look successful.
+if (( ran == 0 )); then
+    echo "NO RUNS: the run list ${RUNS} was empty for this job; nothing was measured" >&2
+    exit 1
+fi
+echo "done: ${ran} runs"
