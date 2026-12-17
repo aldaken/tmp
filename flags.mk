@@ -70,12 +70,15 @@ COSTA_LIBS   = $(DPHPC_COSTA)/lib/libcosta.a $(OPENMP)
 # Wrappers are compiled with $(MPIFC) $(FFLAGS) $(DECOMP_FFLAGS). Link with $(MPICC) or $(MPICXX), not
 # with the Fortran compiler: icx objects need Intel's runtime, which only icx adds; DECOMP_LIBS adds the
 # Fortran runtime instead. MKL with the gfortran interface (gf_lp64) is its FFT backend.
+# The Fortran runtime's folder comes from gfortran itself: the cluster has gcc 9-14, icx uses gcc 14,
+# but gfortran is gcc 13, whose libgfortran.so is only in gcc 13's folder.
 MPIFC  ?= mpif90
 FFLAGS  = -O3 -march=broadwell
+GFORTRAN_LIBDIR = $(dir $(shell $(MPIFC) -print-file-name=libgfortran.so 2>/dev/null))
 DECOMP_FFLAGS = -I$(DPHPC_2DECOMP)/include
 DECOMP_LIBS   = $(DPHPC_2DECOMP)/lib/libdecomp2d.a \
                 -L$(MKLROOT)/lib -Wl,-rpath,$(MKLROOT)/lib -lmkl_gf_lp64 -lmkl_sequential -lmkl_core \
-                $(shell $(MPIFC) --showme:link 2>/dev/null) -lgfortran -lpthread -lm -ldl
+                $(shell $(MPIFC) --showme:link 2>/dev/null) -L$(GFORTRAN_LIBDIR) -lgfortran -lpthread -lm -ldl
 
 # oneMKL Cluster FFT (C, slab decomposition; T11), with MKL's MPI layer for Open MPI.
 CDFT_LIBS = -L$(MKLROOT)/lib -Wl,-rpath,$(MKLROOT)/lib -lmkl_cdft_core -lmkl_intel_lp64 -lmkl_sequential \
