@@ -120,7 +120,7 @@ submit() {   # tier, run list, sbatch options...
     local list; list="results/logs/runs-${tier}-$(date +%Y%m%d-%H%M%S).txt"
     printf '%s' "${runs}" > "${list}"
     echo "--- ${tier}: ${n} runs, list in ${list}"
-    sbatch --job-name="redist-${tier}" "$@" --export=ALL,RUNS="${list}" jobs/run_list.sbatch
+    sbatch --job-name="redist-${tier}" "$@" --export=ALL,RUNS="${list}",NRUNS="${n}" jobs/run_list.sbatch
 }
 
 # Results from different machines or accounts are not comparable (different CPUs), so by
