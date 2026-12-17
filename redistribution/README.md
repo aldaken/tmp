@@ -43,6 +43,30 @@ Every case supports the three hand-written methods:
 
 The two pencil-to-pencil cases use a communicator for their actual exchange group: `pencil_xy` groups ranks sharing the z-pencil index, and `ypencil_zpencil` groups ranks sharing the x-pencil index. Other layouts use the supplied communicator. Layouts are represented as per-rank boxes and the same intersection-based communication engine implements all three methods.
 
+## Code map
+
+The implementation is split by responsibility so a reader can follow a transpose without tracing one large source file:
+
+| File | Responsibility |
+|---|---|
+| `bench.c` | CLI parsing, benchmark setup, timing, verification, and CSV output |
+| `redist.h` | Public opaque-plan API used by benchmark and FFT clients |
+| `redist_internal.h` | Private plan state and interfaces between implementation modules |
+| `layout.c` | Case/method parsing, process-grid validation, rank boxes, and pencil communicators |
+| `exchange.c` | Box intersections, packing, MPI datatype setup, and M1–M3 execution |
+| `plan.c` | Collective plan creation and cleanup |
+| `redist.c` | Public execution/accessor functions and deterministic correctness data |
+| `test_all.c` | MPI correctness matrix across cases, methods, rank counts, and pencil-grid shapes |
+
+The plan follows the same sequence for every case:
+
+1. Validate the case and process grid, then create the exchange communicator if the case is a pencil transpose.
+2. Describe each rank's source and destination as global-coordinate boxes.
+3. Intersect each local source box with partner destination boxes to derive send/receive regions.
+4. Prepare either staging buffers (M1/M2) or subarray datatypes (M3), then reuse that plan for each execution.
+
+The case-specific code ends at box construction. Packing, partner selection, and MPI calls are shared by all cases, which keeps layout changes separate from communication-method changes.
+
 ## Callable API
 
 `redist.h` exposes an opaque reusable plan:

@@ -2,18 +2,20 @@ MPICC ?= mpicc
 AR ?= ar
 include ../flags.mk
 CFLAGS = $(OPTFLAGS) -std=c11 -Wall -Wextra
+LIB_SOURCES = redist.c plan.c layout.c exchange.c
+LIB_OBJECTS = redist.o plan.o layout.o exchange.o
 
 .PHONY: all clean test
 
 all: redist libredist.a
 
-redist: bench.c redist.c redist.h ../common.h
-	$(MPICC) $(CFLAGS) -DDPHP_BUILD_INFO='"$(BUILD_INFO)"' bench.c redist.c -o $@ -lm
+redist: bench.c $(LIB_SOURCES) redist.h redist_internal.h ../common.h
+	$(MPICC) $(CFLAGS) -DDPHP_BUILD_INFO='"$(BUILD_INFO)"' bench.c $(LIB_SOURCES) -o $@ -lm
 
-redist.o: redist.c redist.h
-	$(MPICC) $(CFLAGS) -c redist.c -o $@
+$(LIB_OBJECTS): %.o: %.c redist.h redist_internal.h
+	$(MPICC) $(CFLAGS) -c $< -o $@
 
-libredist.a: redist.o
+libredist.a: $(LIB_OBJECTS)
 	$(AR) rcs $@ $^
 
 test_redist: test_all.c redist.h libredist.a
@@ -25,4 +27,4 @@ test: test_redist
 	done
 
 clean:
-	rm -f redist redist.o libredist.a test_redist
+	rm -f redist $(LIB_OBJECTS) libredist.a test_redist
