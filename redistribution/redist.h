@@ -5,7 +5,7 @@
 #include <mpi.h>
 #include <stddef.h>
 
-typedef double _Complex redistribution_element;
+typedef double _Complex elem_t;
 
 typedef struct {
     long x0, x1;
@@ -32,10 +32,8 @@ int redistribution_plan_create(MPI_Comm comm, const char *case_name,
 
 /* Execute one redistribution. Optional phase times are seconds: pack, exchange,
  * unpack. Pass NULL when the caller does not need timing breakdowns. */
-int redistribution_plan_exec(redistribution_plan *plan,
-                             const redistribution_element *input,
-                             redistribution_element *output,
-                             double phase_seconds[3]);
+int redistribution_plan_exec(redistribution_plan *plan, const elem_t *input,
+                             elem_t *output, double phase_seconds[3]);
 
 void redistribution_plan_destroy(redistribution_plan *plan);
 void redistribution_plan_local_boxes(const redistribution_plan *plan,
@@ -54,8 +52,8 @@ void redistribution_plan_remote_stats(const redistribution_plan *plan,
 
 /* Deterministic values for standalone correctness checks. */
 void redistribution_fill_test_data(const redistribution_plan *plan,
-                                   redistribution_element *input);
+                                   elem_t *input);
 long redistribution_check_test_data(const redistribution_plan *plan,
-                                    const redistribution_element *output);
+                                    const elem_t *output);
 
 #endif

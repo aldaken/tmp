@@ -79,8 +79,8 @@ int main(int argc, char **argv)
 
     size_t input_count, output_count;
     redistribution_plan_local_counts(plan, &input_count, &output_count);
-    redistribution_element *input = malloc((input_count ? input_count : 1) * sizeof(*input));
-    redistribution_element *output = malloc((output_count ? output_count : 1) * sizeof(*output));
+    elem_t *input = malloc((input_count ? input_count : 1) * sizeof(*input));
+    elem_t *output = malloc((output_count ? output_count : 1) * sizeof(*output));
     int memory_error = !input || !output;
     int any_memory_error = 0;
     MPI_Allreduce(&memory_error, &any_memory_error, 1, MPI_INT, MPI_MAX,
