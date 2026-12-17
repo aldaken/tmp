@@ -145,7 +145,7 @@ static void usage(void)
         "usage: redist --case slab_zx|block_xpencil --method alltoallv|p2p -N n\n"
         "              [--grid gx,gy,gz]   3D block grid (block case, default: near-cubic)\n"
         "              [--pgrid qy,qz]     x-pencil grid (block case, default: gx*gy,gz)\n"
-        "              [--warmup 10] [--iters 50] [--id S07] [--placement 1node|nodes]\n"
+        "              [--warmup 20] [--iters 100] [--id S07] [--placement 1node|nodes]\n"
         "              [--csv results.csv] [--raw raw.csv]\n");
 }
 
@@ -239,8 +239,9 @@ int main(int argc, char **argv)
 
     long nin = box_count(src[rank]), nout = box_count(dst[rank]);
     elem_t *in = malloc(nin * sizeof(elem_t)), *out = malloc(nout * sizeof(elem_t));
-    elem_t *sbuf = malloc((stotal ? stotal : 1) * sizeof(elem_t));
-    elem_t *rbuf = malloc((rtotal ? rtotal : 1) * sizeof(elem_t));
+    int rot_k = c.rot_k;
+    elem_t *sbuf = malloc((size_t)rot_k * (stotal ? stotal : 1) * sizeof(elem_t));
+    elem_t *rbuf = malloc((size_t)rot_k * (rtotal ? rtotal : 1) * sizeof(elem_t));
     if (!in || !out || !sbuf || !rbuf) {
         fprintf(stderr, "rank %d: out of memory (need %.2f GiB)\n", rank,
                 (nin + nout + stotal + rtotal) * (double)sizeof(elem_t) / (1 << 30));
@@ -248,8 +249,8 @@ int main(int argc, char **argv)
     }
     fill(in, src[rank], N);
     memset(out, 0, nout * sizeof(elem_t));
-    memset(sbuf, 0, stotal * sizeof(elem_t));   /* touch pages before timing */
-    memset(rbuf, 0, rtotal * sizeof(elem_t));
+    memset(sbuf, 0, (size_t)rot_k * (stotal ? stotal : 1) * sizeof(elem_t));
+    memset(rbuf, 0, (size_t)rot_k * (rtotal ? rtotal : 1) * sizeof(elem_t));
 
     MPI_Request *req = malloc(2 * P * sizeof(MPI_Request));
     double *t = malloc(4 * (size_t)iters * sizeof(double));   /* pack, exch, unpack, total */
@@ -259,28 +260,33 @@ int main(int argc, char **argv)
         MPI_Barrier(MPI_COMM_WORLD);
         double t0 = MPI_Wtime();
 
-        elem_t *sp = sbuf;
+        int set = buffer_rotation_index(it, rot_k);
+        size_t set_size_s = (stotal ? stotal : 1);
+        size_t set_size_r = (rtotal ? rtotal : 1);
+        elem_t *sp = sbuf + set * set_size_s;
         for (int p = 0; p < P; p++)
             if (scount[p]) sp = pack_box(in, src[rank], sbox[p], sp);
         double t1 = MPI_Wtime();
 
         if (!is_p2p) {
-            MPI_Alltoallv(sbuf, scount, sdispl, ELEM_MPI, rbuf, rcount, rdispl, ELEM_MPI, MPI_COMM_WORLD);
+            elem_t *rp_set = rbuf + set * set_size_r;
+            MPI_Alltoallv(sp, scount, sdispl, ELEM_MPI, rp_set, rcount, rdispl, ELEM_MPI, MPI_COMM_WORLD);
         } else {
             int nreq = 0;
             for (int k = 0; k < P; k++) {          /* start with neighbours to spread load */
                 int p = (rank - k + P) % P;
-                if (rcount[p]) MPI_Irecv(rbuf + rdispl[p], rcount[p], ELEM_MPI, p, 0, MPI_COMM_WORLD, &req[nreq++]);
+                elem_t *rp_set = rbuf + set * set_size_r;
+                if (rcount[p]) MPI_Irecv(rp_set + rdispl[p], rcount[p], ELEM_MPI, p, 0, MPI_COMM_WORLD, &req[nreq++]);
             }
             for (int k = 0; k < P; k++) {
                 int p = (rank + k) % P;
-                if (scount[p]) MPI_Isend(sbuf + sdispl[p], scount[p], ELEM_MPI, p, 0, MPI_COMM_WORLD, &req[nreq++]);
+                if (scount[p]) MPI_Isend(sp + sdispl[p], scount[p], ELEM_MPI, p, 0, MPI_COMM_WORLD, &req[nreq++]);
             }
             MPI_Waitall(nreq, req, MPI_STATUSES_IGNORE);
         }
         double t2 = MPI_Wtime();
 
-        const elem_t *rp = rbuf;
+        const elem_t *rp = rbuf + set * set_size_r;
         for (int p = 0; p < P; p++)
             if (rcount[p]) rp = unpack_box(out, dst[rank], rbox[p], rp);
         double t3 = MPI_Wtime();
