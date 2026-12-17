@@ -59,7 +59,7 @@ int fft_bench_run(struct RunConfig *c, const fft_driver *d, MPI_Comm comm) {
     }
     for (size_t i = 0; i < d->in_alloc; i++) back[i] = 0;
 
-    /* ---- check: forward, input unchanged, backward ---- */
+    /* ---- check: forward result, round trip, and whether the library overwrote its input ---- */
     const double tol = 1e-9 * total;
     double err_fwd = 0, err_in = 0, err_back = 0;
     d->forward(d->ctx, in[0], out[0]);

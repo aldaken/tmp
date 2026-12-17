@@ -203,8 +203,11 @@ do_install_libs() {
 
     # 2DECOMP&FFT: Fortran, built with gfortran (Open MPI's Fortran module exists only for gfortran;
     # the workplan allows this). FFT backend: MKL, with MKL's MPI layer for Open MPI (default: Intel MPI).
-    FC=mpif90 build_lib 2decomp-fft "${DECOMP_VERSION}" \
-        -DCMAKE_Fortran_FLAGS="${fflags}" -DFFT_Choice=mkl -DMKL_MPI=openmpi
+    # 2DECOMP forces its own flags, including -march=native (the CPU of the build node), unless
+    # FLAGS_SET is given: then we pass its base flags (cmake/compilers/D2D_flags_gnu.cmake) plus ours.
+    FC=mpif90 build_lib 2decomp-fft "${DECOMP_VERSION}" -DFLAGS_SET=1 \
+        -DCMAKE_Fortran_FLAGS="-cpp -std=f2008 -ffree-line-length-none -fallow-argument-mismatch ${fflags}" \
+        -DCMAKE_Fortran_FLAGS_RELEASE= -DFFT_Choice=mkl -DMKL_MPI=openmpi
 
     # COSTA: C++ library only. Its tests and mini-apps need ScaLAPACK, which COSTA's transform does not.
     build_lib costa "${COSTA_VERSION}" \

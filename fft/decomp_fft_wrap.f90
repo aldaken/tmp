@@ -16,6 +16,7 @@ contains
     integer :: p_row, p_col
     p_row = prow
     p_col = pcol
+    decomp_log = D2D_LOG_QUIET   ! otherwise every run appends to decomp_2d_setup.log in the current folder
     call decomp_2d_init(int(nx), int(ny), int(nz), p_row, p_col, complex_pool=.true.)
     call decomp_2d_fft_init(PHYSICAL_IN_X)
     prow = dims(1)

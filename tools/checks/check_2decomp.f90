@@ -11,6 +11,7 @@ program check_2decomp
   complex(mytype), allocatable :: x(:, :, :), y(:, :, :), z(:, :, :), x2(:, :, :)
 
   call MPI_Init(ierr)
+  decomp_log = D2D_LOG_QUIET   ! otherwise each run appends to decomp_2d_setup.log in the current folder
   call decomp_2d_init(n, n, n, p_row, p_col, complex_pool=.true.)   ! complex data needs the complex pool
   ! opt_global: arrays are indexed by global positions (xstart..xend), as the loops below use
   call alloc_x(x, opt_global=.true.); call alloc_y(y, opt_global=.true.)
