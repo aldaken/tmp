@@ -1,17 +1,20 @@
 #!/bin/bash
-# Install the team's toolchain (T1): the Intel oneAPI C/C++ compiler (icx, icpx) and oneMKL
-# (including the Cluster FFT and ScaLAPACK for T4), in pinned versions, without root.
-# Everyone runs the same script and gets exactly the same files.
+# Install the team's toolchain, in pinned versions, without root. Everyone runs the same script and
+# gets exactly the same files.
+#   T1: the Intel oneAPI C/C++ compiler (icx, icpx) and oneMKL (with the Cluster FFT and ScaLAPACK)
+#   T4: the libraries heFFTe (MKL backend), 2DECOMP&FFT (MKL backend, gfortran) and COSTA,
+#       built from source with that compiler (versions and commits in tools/versions.sh)
 #
 # Usage, from the repository root:
-#   tools/install.sh download     on the LOGIN node: download the packages (needs internet, little CPU)
-#   sbatch tools/install.sh       as a batch job: unpack them and run the check
-#   tools/install.sh check        run the check again later (compiles and runs a small MPI + MKL program)
-#   tools/install.sh all          download, unpack and check in one go
+#   tools/install.sh download     on the LOGIN node: download packages and sources (needs internet, little CPU)
+#   sbatch tools/install.sh       as a batch job: unpack, build the libraries, run the checks
+#   tools/install.sh check        run the checks again later (small MPI + MKL program, one per library)
+#   tools/install.sh all          everything in one go
 #
 # Where it installs:
 #   DPHPC_OPT=/some/folder tools/install.sh ...    default: /scratch/users/$USER/opt
-#   The result is $DPHPC_OPT/oneapi-<version>/ (about 4.1 GB; download 0.8 GB).
+#   oneapi-<version>/ (about 2.3 GB on the cluster; download 0.8 GB), heffte-<v>/, 2decomp-fft-<v>/,
+#   costa-<v>/ (small), sources in src/, build logs in logs/.
 #   Not in home: home has only 20 GiB. tools/env.sh must use the same DPHPC_OPT.
 #
 # Every team member runs this script once, in their own account. The cluster has no team folder
@@ -49,6 +52,8 @@ LOCK=${REPO}/tools/oneapi-${ONEAPI_VERSION}.lock
 OPT=${DPHPC_OPT:-/scratch/users/${USER}/opt}
 ONEAPI=${OPT}/oneapi-${ONEAPI_VERSION}      # the version is in the folder name, so two versions never mix
 DOWNLOADS=${OPT}/downloads/oneapi-${ONEAPI_VERSION}
+SOURCES=${OPT}/src
+LOGS=${OPT}/logs
 
 log() { echo "[install $(date +%H:%M:%S)] $*"; }
 die() { echo "[install] ERROR: $*" >&2; exit 1; }
@@ -78,6 +83,25 @@ do_download() {
         mv "${file}.part" "${file}"
     done < <(packages)
     log "all ${n} packages downloaded and checked, in ${DOWNLOADS}"
+
+    fetch_source heffte      "${HEFFTE_VERSION}" "${HEFFTE_COMMIT}" https://github.com/icl-utk-edu/heffte.git
+    fetch_source 2decomp-fft "${DECOMP_VERSION}" "${DECOMP_COMMIT}" https://github.com/2decomp-fft/2decomp-fft.git
+    fetch_source costa       "${COSTA_VERSION}"  "${COSTA_COMMIT}"  https://github.com/eth-cscs/COSTA.git
+}
+
+# The source of one library at its release tag, checked against the pinned commit.
+fetch_source() {   # arguments: NAME VERSION COMMIT URL
+    local dir=${SOURCES}/$1-$2 got
+    if [[ -d ${dir} && $(git -C "${dir}" rev-parse HEAD 2> /dev/null) == "$3" ]]; then
+        log "already downloaded: $1 $2"
+        return
+    fi
+    log "downloading $1 $2"
+    rm -rf "${dir}"
+    mkdir -p "${SOURCES}"
+    git clone --quiet --depth 1 --branch "v$2" "$4" "${dir}" 2> /dev/null || die "cannot clone $4 (tag v$2)"
+    got=$(git -C "${dir}" rev-parse HEAD)
+    [[ ${got} == "$3" ]] || die "$1 tag v$2 is commit ${got}, but tools/versions.sh pins $3"
 }
 
 # ---------------------------------------------------------------------------------------------
@@ -133,7 +157,63 @@ do_install() {
 }
 
 # ---------------------------------------------------------------------------------------------
-# Step 3: check that icx, icpx, MKL and the system's Open MPI work together
+# Step 3: build the libraries (T4) with the team's compiler and flags
+# ---------------------------------------------------------------------------------------------
+# A value from flags.mk, so the libraries get exactly the flags of our own code.
+flags_mk() { make -s --no-print-directory -f "${REPO}/flags.mk" --eval "print-var: ; @echo \$($1)" print-var; }
+
+build_lib() {   # arguments: NAME VERSION CMAKE-OPTIONS...
+    local name=$1 version=$2 prefix src build logfile
+    shift 2
+    prefix=${OPT}/${name}-${version}
+    src=${SOURCES}/${name}-${version}
+    logfile=${LOGS}/${name}-${version}.log
+    if [[ -f ${prefix}/.installed ]]; then
+        log "already installed: ${name} ${version}"
+        return
+    fi
+    [[ -d ${src} ]] || die "${src} is missing: run 'tools/install.sh download' on the login node first"
+    mkdir -p "${LOGS}"
+    rm -rf "${prefix}" "${OPT}/build-${name}"
+    build=${OPT}/build-${name}
+    log "building ${name} ${version} (log: ${logfile})"
+    if ! { cmake -S "${src}" -B "${build}" -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="${prefix}" "$@" \
+           && cmake --build "${build}" -j "${SLURM_CPUS_ON_NODE:-4}" \
+           && cmake --install "${build}"; } > "${logfile}" 2>&1; then
+        tail -20 "${logfile}" >&2
+        die "building ${name} failed, see ${logfile}"
+    fi
+    rm -rf "${build}"
+    date -Is > "${prefix}/.installed"    # written last: marks the install as complete
+}
+
+do_install_libs() {
+    export DPHPC_OPT=${OPT} DPHPC_COMPILER=intel
+    # shellcheck source=tools/env.sh
+    source "${REPO}/tools/env.sh"
+    local cflags fflags
+    cflags=$(flags_mk OPTFLAGS)
+    fflags=$(flags_mk FFLAGS)
+
+    # heFFTe: C++, MKL backend. MKL's threading library is passed as a STRING: heFFTe declares it as
+    # a path, and CMake would otherwise turn "mkl_sequential" into "<current folder>/mkl_sequential".
+    build_lib heffte "${HEFFTE_VERSION}" \
+        -DCMAKE_CXX_COMPILER=mpicxx -DCMAKE_CXX_FLAGS="${cflags}" -DBUILD_SHARED_LIBS=ON \
+        -DHeffte_ENABLE_MKL=ON -DHeffte_ENABLE_FFTW=OFF -DHeffte_MKL_THREAD_LIBS:STRING=mkl_sequential
+
+    # 2DECOMP&FFT: Fortran, built with gfortran (Open MPI's Fortran module exists only for gfortran;
+    # the workplan allows this). FFT backend: MKL, with MKL's MPI layer for Open MPI (default: Intel MPI).
+    FC=mpif90 build_lib 2decomp-fft "${DECOMP_VERSION}" \
+        -DCMAKE_Fortran_FLAGS="${fflags}" -DFFT_Choice=mkl -DMKL_MPI=openmpi
+
+    # COSTA: C++ library only. Its tests and mini-apps need ScaLAPACK, which COSTA's transform does not.
+    build_lib costa "${COSTA_VERSION}" \
+        -DCMAKE_CXX_COMPILER=mpicxx -DCMAKE_CXX_FLAGS="${cflags}" \
+        -DCOSTA_SCALAPACK=OFF -DCOSTA_WITH_TESTS=OFF -DCOSTA_WITH_APPS=OFF
+}
+
+# ---------------------------------------------------------------------------------------------
+# Step 4: check that icx, icpx, MKL, the system's Open MPI and the libraries work together
 # ---------------------------------------------------------------------------------------------
 do_check() {
     [[ -f ${ONEAPI}/VERSIONS.txt ]] || die "nothing installed in ${ONEAPI} yet"
@@ -195,6 +275,17 @@ EOF
     # The same mpirun options as jobs/run_list.sbatch.
     mpirun --oversubscribe --mca btl_vader_single_copy_mechanism none -np 2 "${dir}/check_c"
     mpirun --oversubscribe --mca btl_vader_single_copy_mechanism none -np 1 "${dir}/check_cpp"
+
+    # The libraries: one small program each (tools/checks/), built with flags.mk's library variables,
+    # on 1 and 4 ranks. Each prints one line ending in "ok" and fails if a result is wrong.
+    local c p
+    make -s -C "${REPO}/tools/checks" OUT="${dir}"
+    for c in heffte 2decomp costa cdft; do
+        for p in 1 4; do
+            mpirun --oversubscribe --mca btl_vader_single_copy_mechanism none -np "${p}" "${dir}/check_${c}" \
+                | grep -E 'ok$|WRONG' || die "check_${c} failed on ${p} ranks"
+        done
+    done
     log "check passed"
 }
 
@@ -202,8 +293,8 @@ EOF
 cd "${REPO}"
 case ${1:-install} in
     download) do_download ;;
-    install)  do_install; do_check ;;
+    install)  do_install; do_install_libs; do_check ;;
     check)    do_check ;;
-    all)      do_download; do_install; do_check ;;
+    all)      do_download; do_install; do_install_libs; do_check ;;
     *)        die "unknown step '$1' (use download, install, check or all)" ;;
 esac

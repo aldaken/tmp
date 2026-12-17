@@ -28,6 +28,10 @@ _dphpc_env_load() {
     export DPHPC_OPT=${opt}
     export DPHPC_COMPILER=${DPHPC_COMPILER:-intel}
     export DPHPC_ONEAPI=${oneapi}
+    # Libraries (T4), used by flags.mk. They may not be installed yet: only programs that use them need them.
+    export DPHPC_HEFFTE=${opt}/heffte-${HEFFTE_VERSION}
+    export DPHPC_2DECOMP=${opt}/2decomp-fft-${DECOMP_VERSION}
+    export DPHPC_COSTA=${opt}/costa-${COSTA_VERSION}
 
     case ${DPHPC_COMPILER} in intel | gcc) ;; *)
         echo "tools/env.sh: DPHPC_COMPILER=${DPHPC_COMPILER} is not known (use intel or gcc)" >&2
