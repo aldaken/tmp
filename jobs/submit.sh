@@ -6,6 +6,7 @@
 #   DRY=1 jobs/submit.sh leo        show what would run, submit nothing
 #   NS="64 128" jobs/submit.sh S07  only some sizes
 #   PS="2 8" jobs/submit.sh S07 S09  only some rank counts (to add P values to a finished sweep)
+#   PGRID="2,4" PS="8" jobs/submit.sh P01 P11 B01 X01   pencil grid override
 #   OUT=results/test jobs/submit.sh leo      write the CSV files to this folder (default: results)
 #   MAP_BY=compact jobs/submit.sh leo   rank placement: halves (default: first half of the ranks on socket 0,
 #       second half on socket 1), scatter (alternate) or compact (socket 0 first); the CSV placement
@@ -20,12 +21,12 @@
 # (needs dphpc_4gpu). Runs that fit neither are skipped with a message.
 #
 # Adding rows: one line per row in ROWS. The arguments are a template: {N} {P} {ROW} {CSV}
-# {RAW} {PLACEMENT} are filled in for every run. Any MPI binary works; it does not need leo/redist's flags.
+# {RAW} {PLACEMENT} are filled in for every run. Any MPI binary can be listed here.
 
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-NS=${NS:-"64 128 256 512 1024"}
+NS=${NS:-"64 128 256 512"}
 PS=${PS:-}                 # e.g. PS="2 8": only these P values (those a row does not list are skipped)
 OUT=${OUT:-results}        # folder for <row>.csv and raw/<row>.csv
 MAP_BY=${MAP_BY:-halves}; export MAP_BY   # rank placement over the two sockets: halves, scatter, compact
@@ -43,30 +44,52 @@ NODE=${NODE:-}             # --nodelist: the cluster IGNORES it (asked for node0
 # --prefer is only a wish, so jobs/run_list.sbatch checks the CPU and stops on any other node.
 # (For the 4-core dphpc account the wish is usually not met: use the default ONE_JOB=1.)
 PREFER=${PREFER:-1080ti}
+PGRID=${PGRID:-}
+GRID_ARGS=""
+[[ -z ${PGRID} ]] || GRID_ARGS="--pgrid ${PGRID}"
 
-# Block rows: leo/redist picks the grids itself. P=8: 2x2x2 blocks -> 4x2 x-pencils,
+# Block rows: redistribution/redist picks the grids itself. P=8: 2x2x2 blocks -> 4x2 x-pencils,
 # P=16: 2x2x4 blocks -> 4x4 x-pencils.
-LEO_ARGS="-N {N} --id {ROW} --placement {PLACEMENT} --csv {CSV} --raw {RAW}"
+REDIST_ARGS="-N {N} --id {ROW} --placement {PLACEMENT} --csv {CSV} --raw {RAW} ${GRID_ARGS}"
 ROWS="
 # row | P list | binary     | arguments
-S07   | 2,4,8,16 | leo/redist | --case slab_zx --method alltoallv ${LEO_ARGS}
-S09   | 2,4,8,16 | leo/redist | --case slab_zx --method p2p ${LEO_ARGS}
-B01   | 8,16   | leo/redist | --case block_xpencil --method alltoallv ${LEO_ARGS}
-B03   | 8,16   | leo/redist | --case block_xpencil --method p2p ${LEO_ARGS}
-B05   | 8,16   | leo/redist | --case block_xpencil --method alltoallw ${LEO_ARGS}
+S01   | 1,2,4,8,16 | redistribution/redist | --case slab_zy --method alltoallv ${REDIST_ARGS}
+S03   | 1,2,4,8,16 | redistribution/redist | --case slab_zy --method p2p ${REDIST_ARGS}
+S05   | 1,2,4,8,16 | redistribution/redist | --case slab_zy --method alltoallw ${REDIST_ARGS}
+S07   | 1,2,4,8,16 | redistribution/redist | --case slab_zx --method alltoallv ${REDIST_ARGS}
+S09   | 1,2,4,8,16 | redistribution/redist | --case slab_zx --method p2p ${REDIST_ARGS}
+S11   | 1,2,4,8,16 | redistribution/redist | --case slab_zx --method alltoallw ${REDIST_ARGS}
+P01   | 1,2,4,8,16 | redistribution/redist | --case pencil_xy --method alltoallv ${REDIST_ARGS}
+P03   | 1,2,4,8,16 | redistribution/redist | --case pencil_xy --method p2p ${REDIST_ARGS}
+P05   | 1,2,4,8,16 | redistribution/redist | --case pencil_xy --method alltoallw ${REDIST_ARGS}
+P11   | 1,2,4,8,16 | redistribution/redist | --case ypencil_zpencil --method alltoallv ${REDIST_ARGS}
+P13   | 1,2,4,8,16 | redistribution/redist | --case ypencil_zpencil --method p2p ${REDIST_ARGS}
+P15   | 1,2,4,8,16 | redistribution/redist | --case ypencil_zpencil --method alltoallw ${REDIST_ARGS}
+B01   | 1,2,4,8,16 | redistribution/redist | --case block_xpencil --method alltoallv ${REDIST_ARGS}
+B03   | 1,2,4,8,16 | redistribution/redist | --case block_xpencil --method p2p ${REDIST_ARGS}
+B05   | 1,2,4,8,16 | redistribution/redist | --case block_xpencil --method alltoallw ${REDIST_ARGS}
+B07   | 1,2,4,8,16 | redistribution/redist | --case block_zslab --method alltoallv ${REDIST_ARGS}
+B09   | 1,2,4,8,16 | redistribution/redist | --case block_zslab --method p2p ${REDIST_ARGS}
+B11   | 1,2,4,8,16 | redistribution/redist | --case block_zslab --method alltoallw ${REDIST_ARGS}
+X01   | 1,2,4,8,16 | redistribution/redist | --case slab_xpencil --method alltoallv ${REDIST_ARGS}
+X02   | 1,2,4,8,16 | redistribution/redist | --case slab_xpencil --method p2p ${REDIST_ARGS}
+X03   | 1,2,4,8,16 | redistribution/redist | --case slab_xpencil --method alltoallw ${REDIST_ARGS}
 # Example for another binary (uncomment and adapt):
 # S01 | 4,16   | vatsal/s01_slab_z_to_y | -N {N} -iter 50 -warmup 10 -check
-# djordje's executables
- P11   | 4,16   | djordje/p11_pencil_y_to_z_m1 | -N {N} -check --id {ROW} --csv {CSV} --raw {RAW} --placement {PLACEMENT}
- B07   | 8      | djordje/b07_block_to_slab_m1 | -N {N} -check --id {ROW} --csv {CSV} --raw {RAW} --placement {PLACEMENT}
- B09   | 8      | djordje/b09_block_to_slab_m2 | -N {N} -check --id {ROW} --csv {CSV} --raw {RAW} --placement {PLACEMENT}
- P13   | 4,16   | djordje/p13_pencil_y_to_z_m2 | -N {N} -check --id {ROW} --csv {CSV} --raw {RAW} --placement {PLACEMENT}
 "
 
 # Rows of the plan that need several nodes.
-BLOCKED="S02 S04 S06 S08 S10 S12 P02 P04 P06 P08 P09 P10 P12 P14 P16 P18 P19 P20 B02 B04 B06 B08 B10 B12 X01 X02 X03"
+BLOCKED="S02 S04 S06 S08 S10 S12 P02 P04 P06 P08 P12 P14 P16 P18 B02 B04 B06 B08 B10 B12"
 
-declare -A ROW_GROUPS=( [leo]="S07 S09 B01 B03" [prathamesh]="B05" [djordje]="P11 P13 B07 B09" )
+declare -A ROW_GROUPS=(
+    [leo]="S07 S09 B01 B03"
+    [prathamesh]="B05 X01 X02 X03"
+    [djordje]="P11 P13 B07 B09"
+    [vatsal]="S01 S03 P01 P03"
+    [maximilian]="S05 S11 P05"
+    [saksham]="P15 B11"
+    [unified]="S01 S03 S05 S07 S09 S11 P01 P03 P05 P11 P13 P15 B01 B03 B05 B07 B09 B11 X01 X02 X03"
+)
 
 trim() { local s=$1; s="${s#"${s%%[![:space:]]*}"}"; s="${s%"${s##*[![:space:]]}"}"; printf '%s' "$s"; }
 
