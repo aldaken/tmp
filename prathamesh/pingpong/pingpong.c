@@ -10,8 +10,10 @@
  * so every pair crosses the network. Use one node to measure in-node copying.
  *
  * Output: CSV on stdout (rank 0). Lines starting with '#' are metadata.
+ * With -r FILE, every timed sample of every pair is also written to FILE
+ * (pair,bytes,sample,oneway_us), so fit.py can compute confidence intervals.
  *
- * Usage: pingpong [-m min_bytes] [-M max_bytes] [-s samples] [-w warmup]
+ * Usage: pingpong [-m min_bytes] [-M max_bytes] [-s samples] [-w warmup] [-r raw.csv]
  */
 #define _POSIX_C_SOURCE 200809L
 #include <mpi.h>
@@ -50,15 +52,17 @@ int main(int argc, char **argv) {
 
     size_t min_bytes = 8, max_bytes = (size_t)64 << 20;
     int samples = 50, warmup = 10, opt;
-    while ((opt = getopt(argc, argv, "m:M:s:w:")) != -1) {
+    const char *raw_path = NULL;
+    while ((opt = getopt(argc, argv, "m:M:s:w:r:")) != -1) {
         switch (opt) {
         case 'm': min_bytes = strtoull(optarg, NULL, 10); break;
         case 'M': max_bytes = strtoull(optarg, NULL, 10); break;
         case 's': samples = atoi(optarg); break;
         case 'w': warmup = atoi(optarg); break;
+        case 'r': raw_path = optarg; break;
         default:
             if (rank == 0)
-                fprintf(stderr, "usage: %s [-m min] [-M max] [-s samples] [-w warmup]\n", argv[0]);
+                fprintf(stderr, "usage: %s [-m min] [-M max] [-s samples] [-w warmup] [-r raw.csv]\n", argv[0]);
             MPI_Abort(MPI_COMM_WORLD, 1);
         }
     }
@@ -105,6 +109,16 @@ int main(int argc, char **argv) {
     double *t = malloc(sizeof(double) * (size_t)samples);
     double *all_med = (rank == 0) ? malloc(sizeof(double) * (size_t)size) : NULL;
 
+    /* Raw samples: every rank passes the same -r, so all take part in the gather. */
+    FILE *raw = NULL;
+    double *all_t = NULL;
+    if (raw_path && rank == 0) {
+        raw = fopen(raw_path, "w");
+        all_t = malloc(sizeof(double) * (size_t)size * (size_t)samples);
+        if (!raw || !all_t) { perror(raw_path); MPI_Abort(MPI_COMM_WORLD, 1); }
+        fprintf(raw, "pair,bytes,sample,oneway_us\n");
+    }
+
     for (size_t bytes = min_bytes; bytes <= max_bytes; bytes *= 2) {
         const int inner = inner_reps(bytes);
 
@@ -122,6 +136,15 @@ int main(int argc, char **argv) {
             }
             double dt = MPI_Wtime() - t0;
             if (s >= 0) t[s] = dt / (2.0 * inner) * 1e6;   /* one-way time, µs */
+        }
+
+        /* Raw samples in time order, before sorting; pair r = left rank r. */
+        if (raw_path) {
+            MPI_Gather(t, samples, MPI_DOUBLE, all_t, samples, MPI_DOUBLE, 0, MPI_COMM_WORLD);
+            if (rank == 0)
+                for (int r = 0; r < half; r++)
+                    for (int s = 0; s < samples; s++)
+                        fprintf(raw, "%d,%zu,%d,%.4f\n", r, bytes, s, all_t[(size_t)r * samples + s]);
         }
 
         /* Each left rank summarises its own pair; right ranks report -1. */
@@ -144,7 +167,8 @@ int main(int argc, char **argv) {
         if (bytes > max_bytes / 2) break;   /* avoid overflow on the doubling */
     }
 
-    free(t); free(buf); free(all_med);
+    if (raw) fclose(raw);
+    free(t); free(buf); free(all_med); free(all_t);
     MPI_Finalize();
     return 0;
 }

@@ -1,0 +1,11 @@
+id,case,method,N,P,from_grid,to_grid,placement,nodes,iters,pack_us,exchange_us,unpack_us,total_us,total_ci_lo_us,total_ci_hi_us,exchange_ci_lo_us,exchange_ci_hi_us,max_bytes_per_rank,max_msgs_per_rank,correct,backend,host,job
+B05,block_xpencil,alltoallw,64,8,2x2x2,4x2,1node,1,50,0.056,133.136,0.081,133.251,132.642,133.820,132.523,133.696,262144,1,yes,cpu,studgpu-node06,4117
+B05,block_xpencil,alltoallw,128,8,2x2x2,4x2,1node,1,50,0.091,2764.549,0.482,2764.827,2760.364,2772.163,2759.942,2771.926,2097152,1,yes,cpu,studgpu-node06,4117
+B05,block_xpencil,alltoallw,256,8,2x2x2,4x2,1node,1,50,0.097,19997.526,0.506,19997.778,19986.490,20052.072,19986.230,20051.765,16777216,1,yes,cpu,studgpu-node06,4117
+B05,block_xpencil,alltoallw,512,8,2x2x2,4x2,1node,1,50,0.137,137483.382,0.458,137483.918,137247.670,137971.697,137247.414,137967.936,134217728,1,yes,cpu,studgpu-node06,4117
+B05,block_xpencil,alltoallw,1024,8,2x2x2,4x2,1node,1,50,0.503,1197954.790,0.495,1197955.109,1180975.768,1218632.047,1180975.430,1218627.890,1073741824,1,yes,cpu,studgpu-node06,4117
+B05,block_xpencil,alltoallw,64,16,2x2x4,4x4,1node,1,50,0.080,109.850,0.124,109.959,109.638,110.369,109.534,110.267,131072,1,yes,cpu,studgpu-node06,4117
+B05,block_xpencil,alltoallw,128,16,2x2x4,4x4,1node,1,50,0.156,926.069,0.500,926.369,887.011,945.592,886.718,945.288,1048576,1,yes,cpu,studgpu-node06,4117
+B05,block_xpencil,alltoallw,256,16,2x2x4,4x4,1node,1,50,0.179,10116.816,0.600,10117.079,10111.769,10121.269,10111.457,10120.926,8388608,1,yes,cpu,studgpu-node06,4117
+B05,block_xpencil,alltoallw,512,16,2x2x4,4x4,1node,1,50,0.251,69054.146,0.586,69054.396,68986.111,69134.155,68985.686,69132.411,67108864,1,yes,cpu,studgpu-node06,4117
+B05,block_xpencil,alltoallw,1024,16,2x2x4,4x4,1node,1,50,0.588,618132.123,0.504,618133.350,597490.777,633284.039,597490.528,633283.461,536870912,1,yes,cpu,studgpu-node06,4117

@@ -1,0 +1,33 @@
+intranode_1pairs_samesocket.csv  [1 pair(s), cross-node=no, samesocket]
+  alpha (latency)          =    0.574 µs   (fit over <= 1024 B)
+  bandwidth, median pair   =    4.299 GB/s (fit over >= 1048576 B)
+  bandwidth, slowest pair  =    4.299 GB/s
+  break-even message size  =     2468 B    (smaller: latency-bound, larger: bandwidth-bound)
+  alpha 95% CI             =    0.571 – 0.578 µs
+  bandwidth 95% CI         =    3.731 – 4.435 GB/s
+  points, 95% CI           = within ±34.2% of the median (widest at 16777216 B)
+intranode_2pairs_samesocket.csv  [2 pair(s), cross-node=no, samesocket]
+  alpha (latency)          =    0.665 µs   (fit over <= 1024 B)
+  bandwidth, median pair   =    4.628 GB/s (fit over >= 1048576 B)
+  bandwidth, slowest pair  =    4.475 GB/s
+  break-even message size  =     3080 B    (smaller: latency-bound, larger: bandwidth-bound)
+  alpha 95% CI             =    0.663 – 0.667 µs
+  bandwidth 95% CI         =    4.608 – 4.646 GB/s
+  points, 95% CI           = within ±1.9% of the median (widest at 65536 B)
+intranode_4pairs_samesocket.csv  [4 pair(s), cross-node=no, samesocket]
+  alpha (latency)          =    0.703 µs   (fit over <= 1024 B)
+  bandwidth, median pair   =    4.362 GB/s (fit over >= 1048576 B)
+  bandwidth, slowest pair  =    3.858 GB/s
+  break-even message size  =     3064 B    (smaller: latency-bound, larger: bandwidth-bound)
+  alpha 95% CI             =    0.701 – 0.704 µs
+  bandwidth 95% CI         =    4.316 – 4.386 GB/s
+  points, 95% CI           = within ±1.3% of the median (widest at 512 B)
+intranode_8pairs_samesocket.csv  [8 pair(s), cross-node=no, samesocket]
+  alpha (latency)          =    0.752 µs   (fit over <= 1024 B)
+  bandwidth, median pair   =    4.321 GB/s (fit over >= 1048576 B)
+  bandwidth, slowest pair  =    4.311 GB/s
+  break-even message size  =     3247 B    (smaller: latency-bound, larger: bandwidth-bound)
+  alpha 95% CI             =    0.749 – 0.753 µs
+  bandwidth 95% CI         =    4.319 – 4.322 GB/s
+  points, 95% CI           = within ±3.0% of the median (widest at 512 B)
+plot saved to samesocket.png
