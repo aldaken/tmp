@@ -96,6 +96,10 @@ static inline struct RunConfig parse_input(int argc, char **argv) {
         c.groups = 1;
     if (!c.build)
         c.build = getenv("DPHPC_BUILD");
+#ifdef DPHP_BUILD_INFO
+    if (!c.build || !c.build[0])
+        c.build = DPHP_BUILD_INFO;   /* compiler and flags, set by flags.mk at compile time */
+#endif
     return c;
 }
 
