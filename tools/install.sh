@@ -38,14 +38,13 @@
 
 set -euo pipefail
 
-# ---------------------------------------------------------------------------------------------
-# The pinned version. The lock file next to this script says exactly which files belong to it.
-# ---------------------------------------------------------------------------------------------
-ONEAPI_VERSION=2026.2
-REPO_URL=https://apt.repos.intel.com/oneapi
-
 # Inside a batch job, $0 is a copy of this script in Slurm's spool folder: use the submit folder.
 REPO=${SLURM_SUBMIT_DIR:-$(cd "$(dirname "$0")/.." && pwd)}
+
+# The pinned version (tools/versions.sh). The lock file says exactly which files belong to it.
+# shellcheck source=tools/versions.sh
+source "${REPO}/tools/versions.sh"
+REPO_URL=https://apt.repos.intel.com/oneapi
 LOCK=${REPO}/tools/oneapi-${ONEAPI_VERSION}.lock
 OPT=${DPHPC_OPT:-/scratch/users/${USER}/opt}
 ONEAPI=${OPT}/oneapi-${ONEAPI_VERSION}      # the version is in the folder name, so two versions never mix
@@ -143,18 +142,10 @@ do_check() {
     # shellcheck disable=SC2064
     trap "rm -rf '${dir}'" EXIT
 
-    # Only what the check needs; tools/env.sh does the same for real work.
-    # The order is that of Intel's setvars.sh: UMF (needed by the compiler's runtime) first.
-    # SETVARS_CALL=1 tells the compiler's vars.sh that its dependencies are set up, which they are.
-    # Intel's vars.sh scripts use unset variables, so they fail under set -u: switch it off meanwhile.
-    set +u
-    local v
-    for v in umf/1.2 compiler/${ONEAPI_VERSION} mkl/${ONEAPI_VERSION}; do
-        # shellcheck disable=SC1090
-        SETVARS_CALL=1 source "${ONEAPI}/${v}/env/vars.sh" > /dev/null
-    done
-    set -u
-    export OMPI_CC=icx OMPI_CXX=icpx
+    # Exactly the environment every job uses.
+    # shellcheck source=tools/env.sh
+    export DPHPC_OPT=${OPT} DPHPC_COMPILER=intel
+    source "${REPO}/tools/env.sh"
 
     log "icx:   $(icx --version | head -1)"
     log "mpicc: $(mpicc --version | head -1)"

@@ -14,6 +14,9 @@
 set -euo pipefail
 cd "${SLURM_SUBMIT_DIR}"
 mkdir -p results/raw
+# The team's toolchain: oneAPI libraries for the binaries, one thread per rank (see tools/env.sh).
+# shellcheck source=tools/env.sh
+source tools/env.sh
 
 # --oversubscribe: Open MPI miscounts the slots inside these Slurm jobs and refuses to start
 #   without it. We never start more ranks than the job has cores (submit.sh checks that).
@@ -46,7 +49,7 @@ map_flags() {   # argument: number of ranks P
 }
 
 cpu=$(lscpu | sed -n 's/^Model name: *//p')
-echo "host=$(hostname) cores=$(nproc) job=${SLURM_JOB_ID} date=$(date -Is)"
+echo "host=$(hostname) cores=$(env -u OMP_NUM_THREADS nproc) job=${SLURM_JOB_ID} date=$(date -Is)"   # nproc obeys OMP_NUM_THREADS
 echo "cpu=${cpu}"
 
 # Node guard. All results must come from the same CPU, the one of the 1080 Ti nodes. submit.sh asks
