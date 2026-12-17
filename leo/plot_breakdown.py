@@ -18,11 +18,12 @@ import argparse
 import csv
 import importlib.util
 import os
+import re
 import sys
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CASES = (("block", ("B01", "B03"), (8, 16), "Block→x-pencil"),
-         ("slab", ("S07", "S09"), (4, 16), "Slab z→x"))
+         ("slab", ("S07", "S09", "S11"), (2, 4, 8, 16), "Slab z→x"))
 
 
 def load_style(path):
@@ -34,12 +35,17 @@ def load_style(path):
     return mod
 
 
+def is_halves(placement):
+    """Leo's label 1node-halves, or Maximilian's 1node:k+k (k ranks on each socket)."""
+    return placement == "1node-halves" or re.fullmatch(r"1node:(\d+)\+\1", placement) is not None
+
+
 def load(pp, results, rows):
     recs = []
     for row in rows:
         with open(os.path.join(results, f"{row}.csv"), newline="") as f:
             for r in csv.DictReader(f):
-                if r["id"] != row or r["correct"] != "yes" or r["placement"] != "1node-halves":
+                if r["id"] != row or r["correct"] != "yes" or not is_halves(r["placement"]):
                     continue
                 recs.append(dict(job=r["job"], pinned=True, P=int(r["P"]), N=int(r["N"]),
                                  method=pp.LEO_METHOD[r["method"]], pack=float(r["pack_us"]),
@@ -52,14 +58,20 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--style", default=os.path.join(REPO, "prathamesh", "plot.py"))
     ap.add_argument("--results", default=os.path.join(REPO, "results"))
-    ap.add_argument("--out", default=os.path.join(REPO, "results", "plots", "meeting"))
+    ap.add_argument("--out", default=os.path.join(REPO, "results", "plots", "test2"))
     a = ap.parse_args()
     pp = load_style(a.style)
-    pp.METHODS = ["M1", "M2"]
     os.makedirs(a.out, exist_ok=True)
     for name, rows, Ps, title in CASES:
-        parts = pp.median_job_parts(load(pp, a.results, rows))
-        for n in (256, 1024):
+        recs = load(pp, a.results, rows)
+        parts = pp.median_job_parts(recs)
+        pp.METHODS = [m for m in ("M1", "M2", "M3") if any(r["method"] == m for r in recs)]
+        for n in (256, 512, 1024):
+            have = {(P, m) for (P, N, m) in parts["total"] if N == n}
+            missing = [(P, m) for P in Ps for m in pp.METHODS if (P, m) not in have]
+            if missing:
+                print(f"{name}, N={n}: skipped, no data for (P, method) = {missing}")
+                continue
             pp.fig_breakdown(parts, Ps, n, os.path.join(a.out, f"{name}_breakdown_N{n}_halves.png"),
                              f"{title} (halves, median of 3 jobs): where the time goes")
 
