@@ -1,0 +1,32 @@
+# oneAPI 2026.2: 28 packages, 0.76 GiB to download. Written by tools/pin_oneapi.py.
+# Packages from outside Intel's repository, expected on the system: g++
+# Left out on purpose: ^intel-oneapi-dpcpp-debugger-|^intel-oneapi-dev-utilities-eclipse-cfg-
+# sha256  size  file
+f1da87cea082d27843658905e18e8946ae6a89f8130d0b676358e12ca85c84e6  30790  pool/main/intel-oneapi-common-licensing-2026.2-2026.2.0-35_all.deb
+8677ab8ffa286075ca5c138f3aa8581332218bb14a8da4151582c89ed61cba06  27722  pool/main/intel-oneapi-common-licensing-2026.3-2026.3.0-102_all.deb
+fcc7b4055a55516710a8b2b357b3206027e9be9dbc51099f14ac2a1df70c45c8  10634  pool/main/intel-oneapi-common-oneapi-vars-2026.2-2026.2.0-35_all.deb
+5f6bc03b434c7bea6742ea9f4dd724b5a930f62b451c807d177ce2ecfef7a71c  10810  pool/main/intel-oneapi-common-oneapi-vars-2026.3-2026.3.0-102_all.deb
+090d931efb8ce9bdd901c1e46428bc4ffc5fa647897b2ee3cf222da30e22c56a  12702  pool/main/intel-oneapi-common-vars-2026.3.0-102_all.deb
+3223abdd078f76aa40b847c945ff703235434d24950ca9570968ddca30ce8e7a  3084  pool/main/intel-oneapi-compiler-cpp-eclipse-cfg-2026.2-2026.2.1-990_all.deb
+8dc7dd43f5c9be76c9104331ae4ea04442702531ddcaf5ec9b7fe557d369430f  1788  pool/main/intel-oneapi-compiler-dpcpp-cpp-2026.2-2026.2.1-990_amd64.deb
+7b279a5c7c215f3dbac1a4182fbdf3c2cf65105e885ae6d4d0048197ff91b15f  2875036  pool/main/intel-oneapi-compiler-dpcpp-cpp-common-2026.2-2026.2.1-990_all.deb
+f2a2ea0b9ad2bba9d1d7af7616e27d3cde699c3481a682806fa563b0316b78e5  103944862  pool/main/intel-oneapi-compiler-dpcpp-cpp-runtime-2026.2-2026.2.1-990_amd64.deb
+12bd0ec2ac4df497b27f1a5fbae6979f4273e625121d4de70aa30749b42bc4aa  2764  pool/main/intel-oneapi-compiler-dpcpp-eclipse-cfg-2026.2-2026.2.1-990_all.deb
+6cf46bc2a1ea6acc70fa54e0afdc39d5f05a60e6347f6f3b99f98527eb0a96ee  13738710  pool/main/intel-oneapi-compiler-shared-2026.2-2026.2.1-990_amd64.deb
+7ff2da0e9b137a19b354889cd07b0d7521e597901b28adfa8d035b5feadb92b4  64752314  pool/main/intel-oneapi-compiler-shared-common-2026.2-2026.2.1-990_all.deb
+22c4329d220ea5b588c32d9844e3cb6f7b11fb94747f50042703926d11471a29  103170778  pool/main/intel-oneapi-compiler-shared-runtime-2026.2-2026.2.1-990_amd64.deb
+402b76763441e7d3cef4727e7b0f11f230cf6f4101c01afa48c94ba9aea22c9b  12574378  pool/main/intel-oneapi-dev-utilities-2026.2-2026.2.1-32_amd64.deb
+0857c153ad3d098e8639c6da4a3f45e199525c8448389e44c4d29c1c3eb336c9  152953510  pool/main/intel-oneapi-dpcpp-cpp-2026.2-2026.2.1-990_amd64.deb
+b93b1e3b3b74cdf524639fa17327d9487de54c9b79cc5332a783090bd26e7e00  2360  pool/main/intel-oneapi-icc-eclipse-plugin-cpp-2026.2-2026.2.1-990_all.deb
+f7a70190226fd0c8f524cae72d25a28728c9c6d135799441aa074fc082bc0593  357308  pool/main/intel-oneapi-libdpstd-devel-2022.14-2022.14.0-154_amd64.deb
+7a4304f7d39b904bd7882001c5d8042d2735160fc52de3ac37d4ce10352f636f  663540  pool/main/intel-oneapi-mkl-classic-include-2026.2-2026.2.2-7_amd64.deb
+6470a2f544cc288926f4ea2ed7e3d50af1541d9bf377b004cecb943089d95da4  3774388  pool/main/intel-oneapi-mkl-cluster-2026.2-2026.2.2-7_amd64.deb
+9be5c0e4f05b92089990bca6b4ae26b1d0c41f207ae1fe41aa7a64e5cd388af8  3880564  pool/main/intel-oneapi-mkl-cluster-devel-2026.2-2026.2.2-7_amd64.deb
+fb91db024b35867581b8d19e4d729ea4416d8568da20802b85868e14afe20119  130203026  pool/main/intel-oneapi-mkl-core-2026.2-2026.2.2-7_amd64.deb
+3f6562c1d42384935b23d490e4d34172100b5b8f535d15126fb712ad2c7e1e86  124249182  pool/main/intel-oneapi-mkl-core-devel-2026.2-2026.2.2-7_amd64.deb
+9b09755826db92117de09a0be9d53b0e620e670bfba87cc35bbbbdf364ea95b7  97608590  pool/main/intel-oneapi-openmp-2026.2-2026.2.1-990_amd64.deb
+8290a31f099c89b0855f85823256d0d5eeb70750d1abaed8e32b2fdcb3c97dfe  16990  pool/main/intel-oneapi-openmp-common-2026.2-2026.2.1-990_all.deb
+c7f46ffe15bfe2312804c0fff1c99cba0ddbaf9d19cbfaf07d83ee131904c33d  1448608  pool/main/intel-oneapi-tbb-2023.2-2023.2.0-492_amd64.deb
+777cacd1837fda085c5e7bfe0f850c468f897f4db322f35cbb3b9a74b7657e74  1604728  pool/main/intel-oneapi-tbb-devel-2023.2-2023.2.0-492_amd64.deb
+c5daf94c0a1147e472fad8ce301008d9336179f1565ac94de9f2ea94268c19b5  674544  pool/main/intel-oneapi-tcm-1.6-1.6.0-178_amd64.deb
+30c0d5d41814098882ce0e8ce5173d6f32bf159b6593aebf76db2f05b65b25a2  132444  pool/main/intel-oneapi-umf-1.2-1.2.0-116_amd64.deb
