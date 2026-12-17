@@ -5,3 +5,9 @@
 - /results/
 - /leo/redist
 - /leo/redist_gpu
+- /fft/heffte_fft
+- /fft/decomp_fft
+- /fft/cdft_fft
+- /fft/*.o
+- /fft/*.mod
+- /fft/*.smod

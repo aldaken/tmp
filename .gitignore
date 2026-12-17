@@ -69,3 +69,11 @@ djordje/!**.py
 
 # Exclude archived results and plots
 saksham/cluster_results/archive/
+
+# fft/ drivers (compiled)
+fft/heffte_fft
+fft/decomp_fft
+fft/cdft_fft
+fft/*.o
+fft/*.mod
+fft/*.smod
