@@ -1,0 +1,7 @@
+P,N,bytes_per_rank,placement,copy_us
+16,16,4096,1node-consec,0.325
+16,32,32768,1node-consec,5.225
+16,64,262144,1node-consec,33.825
+16,128,2097152,1node-consec,601.806
+16,256,16777216,1node-consec,5660.859
+16,512,134217728,1node-consec,46224.333

@@ -26,10 +26,11 @@
 #include <mpi.h>
 #include <complex.h>
 #include <limits.h>
-#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+#include "../common.h"
 
 typedef double complex elem_t;          /* 16 bytes, what an FFT moves */
 #define ELEM_MPI MPI_C_DOUBLE_COMPLEX
@@ -154,28 +155,6 @@ static box_t xpencil_box(long N, int qy, int qz, int r)
     return b;
 }
 
-/* ---------------- statistics ---------------- */
-
-static int cmp_double(const void *a, const void *b)
-{
-    double x = *(const double *)a, y = *(const double *)b;
-    return (x > y) - (x < y);
-}
-
-/* Median and 95% nonparametric CI of the median (Le Boudec; used in
- * Hoefler & Belli, "Scientific Benchmarking of Parallel Computing Systems"). */
-static void median_ci(double *v, int n, double *med, double *lo, double *hi)
-{
-    qsort(v, n, sizeof(double), cmp_double);
-    *med = (n % 2) ? v[n / 2] : 0.5 * (v[n / 2 - 1] + v[n / 2]);
-    int l = (int)floor((n - 1.96 * sqrt(n)) / 2.0);       /* 1-based rank */
-    int h = (int)ceil(1 + (n + 1.96 * sqrt(n)) / 2.0);
-    if (l < 1) l = 1;
-    if (h > n) h = n;
-    *lo = v[l - 1];
-    *hi = v[h - 1];
-}
-
 /* ---------------- main ---------------- */
 
 static void usage(void)
@@ -185,7 +164,7 @@ static void usage(void)
         "              [--grid gx,gy,gz]   3D block grid (block case, default: near-cubic)\n"
         "              [--pgrid qy,qz]     x-pencil grid (block case, default: gx*gy,gz;\n"
         "                                  slab_xpencil, default: sqrt(P),sqrt(P))\n"
-        "              [--warmup 10] [--iters 50] [--id S07] [--placement 1node|nodes]\n"
+        "              [--warmup 20] [--iters 100] [--id S07] [--placement 1node|nodes]\n"
         "              [--csv results.csv] [--raw raw.csv]\n");
 }
 
@@ -204,28 +183,30 @@ int main(int argc, char **argv)
     MPI_Comm_rank(MPI_COMM_WORLD, &rank);
     MPI_Comm_size(MPI_COMM_WORLD, &P);
 
-    const char *cas = NULL, *method = NULL, *id = "", *placement = "", *csv = NULL, *raw = NULL;
-    long N = 0;
-    int warmup = 10, iters = 50, g[3] = { 0, 0, 0 }, qy = 0, qz = 0;
-
-    for (int i = 1; i < argc; i++) {
-        const char *a = argv[i], *v = (i + 1 < argc) ? argv[i + 1] : NULL;
-        if (!v) { if (rank == 0) usage(); MPI_Abort(MPI_COMM_WORLD, 1); }
-        if      (!strcmp(a, "--case"))      cas = v;
-        else if (!strcmp(a, "--method"))    method = v;
-        else if (!strcmp(a, "-N"))          N = atol(v);
-        else if (!strcmp(a, "--grid"))      sscanf(v, "%d,%d,%d", &g[0], &g[1], &g[2]);
-        else if (!strcmp(a, "--pgrid"))     sscanf(v, "%d,%d", &qy, &qz);
-        else if (!strcmp(a, "--warmup"))    warmup = atoi(v);
-        else if (!strcmp(a, "--iters"))     iters = atoi(v);
-        else if (!strcmp(a, "--id"))        id = v;
-        else if (!strcmp(a, "--placement")) placement = v;
-        else if (!strcmp(a, "--csv"))       csv = v;
-        else if (!strcmp(a, "--raw"))       raw = v;
-        else { if (rank == 0) usage(); MPI_Abort(MPI_COMM_WORLD, 1); }
-        i++;
+    struct RunConfig c = parse_input(argc, argv);
+    if (c.help) {
+        if (rank == 0)
+            usage();
+        MPI_Finalize();
+        return 0;
     }
 
+    const char *cas = NULL, *method = NULL;
+    int g[3] = {0, 0, 0}, qy = 0, qz = 0;
+    for (int i = 1; i < argc; i++) {
+        if (!strcmp(argv[i], "--case") && i + 1 < argc)
+            cas = argv[++i];
+        else if (!strcmp(argv[i], "--method") && i + 1 < argc)
+            method = argv[++i];
+        else if (!strcmp(argv[i], "--grid") && i + 1 < argc)
+            sscanf(argv[++i], "%d,%d,%d", &g[0], &g[1], &g[2]);
+        else if (!strcmp(argv[i], "--pgrid") && i + 1 < argc)
+            sscanf(argv[++i], "%d,%d", &qy, &qz);
+        /* common flags consumed by parse_input; unknown tokens ignored */
+    }
+
+    long N = c.N;
+    int iters = c.iterations, warmup = c.warmup;
     int is_slab = cas && !strcmp(cas, "slab_zx");
     int is_block = cas && !strcmp(cas, "block_xpencil");
     int is_xslab = cas && !strcmp(cas, "slab_xpencil");
@@ -302,19 +283,22 @@ int main(int argc, char **argv)
     }
 
     long nin = box_count(src[rank]), nout = box_count(dst[rank]);
-    long nsbuf = is_w ? 0 : stotal, nrbuf = is_w ? 0 : rtotal;   /* M3 needs no pack buffers */
     elem_t *in = malloc(nin * sizeof(elem_t)), *out = malloc(nout * sizeof(elem_t));
-    elem_t *sbuf = malloc((nsbuf ? nsbuf : 1) * sizeof(elem_t));
-    elem_t *rbuf = malloc((nrbuf ? nrbuf : 1) * sizeof(elem_t));
+    int rot_k = c.rot_k;
+    int buffer_k = is_w ? 1 : rot_k;
+    size_t send_set_size = (size_t)(stotal ? stotal : 1);
+    size_t recv_set_size = (size_t)(rtotal ? rtotal : 1);
+    elem_t *sbuf = malloc((size_t)buffer_k * send_set_size * sizeof(elem_t));
+    elem_t *rbuf = malloc((size_t)buffer_k * recv_set_size * sizeof(elem_t));
     if (!in || !out || !sbuf || !rbuf) {
         fprintf(stderr, "rank %d: out of memory (need %.2f GiB)\n", rank,
-                (nin + nout + nsbuf + nrbuf) * (double)sizeof(elem_t) / (1 << 30));
+                (nin + nout + (long)buffer_k * (stotal + rtotal)) * (double)sizeof(elem_t) / (1 << 30));
         MPI_Abort(MPI_COMM_WORLD, 1);
     }
     fill(in, src[rank], N);
     memset(out, 0, nout * sizeof(elem_t));
-    memset(sbuf, 0, nsbuf * sizeof(elem_t));    /* touch pages before timing */
-    memset(rbuf, 0, nrbuf * sizeof(elem_t));
+    memset(sbuf, 0, (size_t)buffer_k * send_set_size * sizeof(elem_t));
+    memset(rbuf, 0, (size_t)buffer_k * recv_set_size * sizeof(elem_t));
 
     MPI_Request *req = malloc(2 * P * sizeof(MPI_Request));
     double *t = malloc(4 * (size_t)iters * sizeof(double));   /* pack, exch, unpack, total */
@@ -324,7 +308,9 @@ int main(int argc, char **argv)
         MPI_Barrier(MPI_COMM_WORLD);
         double t0 = MPI_Wtime();
 
-        elem_t *sp = sbuf;
+        int set = is_w ? 0 : buffer_rotation_index(it, rot_k);
+        elem_t *sp = sbuf + (size_t)set * send_set_size;
+        elem_t *send_base = sp;
         if (!is_w)
             for (int p = 0; p < P; p++)
                 if (scount[p]) sp = pack_box(in, src[rank], sbox[p], sp);
@@ -333,25 +319,28 @@ int main(int argc, char **argv)
         if (is_w) {
             MPI_Alltoallw(in, wscount, wdispl, stype, out, wrcount, wdispl, rtype, MPI_COMM_WORLD);
         } else if (!is_p2p) {
-            MPI_Alltoallv(sbuf, scount, sdispl, ELEM_MPI, rbuf, rcount, rdispl, ELEM_MPI, MPI_COMM_WORLD);
+            elem_t *rp_set = rbuf + (size_t)set * recv_set_size;
+            MPI_Alltoallv(send_base, scount, sdispl, ELEM_MPI, rp_set, rcount, rdispl, ELEM_MPI, MPI_COMM_WORLD);
         } else {
             int nreq = 0;
             for (int k = 0; k < P; k++) {          /* start with neighbours to spread load */
                 int p = (rank - k + P) % P;
-                if (rcount[p]) MPI_Irecv(rbuf + rdispl[p], rcount[p], ELEM_MPI, p, 0, MPI_COMM_WORLD, &req[nreq++]);
+                elem_t *rp_set = rbuf + (size_t)set * recv_set_size;
+                if (rcount[p]) MPI_Irecv(rp_set + rdispl[p], rcount[p], ELEM_MPI, p, 0, MPI_COMM_WORLD, &req[nreq++]);
             }
             for (int k = 0; k < P; k++) {
                 int p = (rank + k) % P;
-                if (scount[p]) MPI_Isend(sbuf + sdispl[p], scount[p], ELEM_MPI, p, 0, MPI_COMM_WORLD, &req[nreq++]);
+                if (scount[p]) MPI_Isend(send_base + sdispl[p], scount[p], ELEM_MPI, p, 0, MPI_COMM_WORLD, &req[nreq++]);
             }
             MPI_Waitall(nreq, req, MPI_STATUSES_IGNORE);
         }
         double t2 = MPI_Wtime();
 
-        const elem_t *rp = rbuf;
-        if (!is_w)
+        if (!is_w) {
+            const elem_t *rp = rbuf + (size_t)set * recv_set_size;
             for (int p = 0; p < P; p++)
                 if (rcount[p]) rp = unpack_box(out, dst[rank], rbox[p], rp);
+        }
         double t3 = MPI_Wtime();
 
         if (it >= 0) {
@@ -365,69 +354,38 @@ int main(int argc, char **argv)
     MPI_Reduce(&errors, &all_errors, 1, MPI_LONG, MPI_SUM, 0, MPI_COMM_WORLD);
 
     /* ---- slowest rank per run, then median + CI over runs ---- */
-    double *tmax = malloc(4 * (size_t)iters * sizeof(double));
-    MPI_Reduce(t, tmax, 4 * iters, MPI_DOUBLE, MPI_MAX, 0, MPI_COMM_WORLD);
     long max_bytes, max_msgs;
     MPI_Reduce(&off_bytes, &max_bytes, 1, MPI_LONG, MPI_MAX, 0, MPI_COMM_WORLD);
     MPI_Reduce(&off_msgs, &max_msgs, 1, MPI_LONG, MPI_MAX, 0, MPI_COMM_WORLD);
 
-    char nodes_str[16] = "?";
-    {
-        MPI_Comm shm; int shm_rank, is_leader, n_nodes;
-        MPI_Comm_split_type(MPI_COMM_WORLD, MPI_COMM_TYPE_SHARED, 0, MPI_INFO_NULL, &shm);
-        MPI_Comm_rank(shm, &shm_rank);
-        is_leader = (shm_rank == 0);
-        MPI_Reduce(&is_leader, &n_nodes, 1, MPI_INT, MPI_SUM, 0, MPI_COMM_WORLD);
-        snprintf(nodes_str, sizeof nodes_str, "%d", n_nodes);
-        MPI_Comm_free(&shm);
+    /* --- reporting --------------------------------------------------- */
+    /* Convert to µs on every rank (finalize_timing will do the MPI_MAX reduce). */
+    double *pack = malloc(iters * sizeof(double));
+    double *exch = malloc(iters * sizeof(double));
+    double *unpk = malloc(iters * sizeof(double));
+    double *tot = malloc(iters * sizeof(double));
+    for (int it = 0; it < iters; it++) {
+        pack[it] = 1e6 * t[4 * it + 0];
+        exch[it] = 1e6 * t[4 * it + 1];
+        unpk[it] = 1e6 * t[4 * it + 2];
+        tot[it] = 1e6 * t[4 * it + 3];
     }
+    const double *t_all[4] = {pack, exch, unpk, tot};
+    double med[4], lo[4], hi[4];
+    finalize_timing(&c, cas, method, P, N, t_all, MPI_COMM_WORLD, med, lo, hi);
+    int nodes = count_nodes(MPI_COMM_WORLD);
 
-    if (rank == 0) {
-        if (raw) {   /* every run, for plotting distributions */
-            FILE *f = fopen(raw, "a");
-            if (f) {
-                for (int it = 0; it < iters; it++)
-                    fprintf(f, "%s,%s,%s,%ld,%d,%d,%.3f,%.3f,%.3f,%.3f\n", id, cas, method, N, P, it,
-                            1e6 * tmax[4 * it], 1e6 * tmax[4 * it + 1], 1e6 * tmax[4 * it + 2], 1e6 * tmax[4 * it + 3]);
-                fclose(f);
-            }
-        }
-        double med[4], lo[4], hi[4], *col = malloc(iters * sizeof(double));
-        for (int k = 0; k < 4; k++) {
-            for (int it = 0; it < iters; it++) col[it] = 1e6 * tmax[4 * it + k];
-            median_ci(col, iters, &med[k], &lo[k], &hi[k]);
-        }
-        const char *header =
-            "id,case,method,N,P,from_grid,to_grid,placement,nodes,iters,"
-            "pack_us,exchange_us,unpack_us,total_us,total_ci_lo_us,total_ci_hi_us,"
-            "exchange_ci_lo_us,exchange_ci_hi_us,max_bytes_per_rank,max_msgs_per_rank,correct,backend,host,job\n";
-        /* where and in which job this ran: results differ between machines and between jobs */
-        char host[MPI_MAX_PROCESSOR_NAME + 1] = "";
-        int host_len = 0;
-        MPI_Get_processor_name(host, &host_len);
-        host[strcspn(host, ".")] = 0;            /* short name, without the domain */
-        const char *job = getenv("SLURM_JOB_ID");
-        char line[768];
-        snprintf(line, sizeof line,
-                 "%s,%s,%s,%ld,%d,%s,%s,%s,%s,%d,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%ld,%ld,%s,%s,%s,%s\n",
-                 id, cas, method, N, P, from_grid, to_grid, placement, nodes_str, iters,
-                 med[0], med[1], med[2], med[3], lo[3], hi[3], lo[1], hi[1],
-                 max_bytes, max_msgs, all_errors == 0 ? "yes" : "NO", "cpu", host, job ? job : "");
-        if (csv) {
-            FILE *f = fopen(csv, "r");
-            int fresh = (f == NULL);
-            if (f) fclose(f);
-            f = fopen(csv, "a");
-            if (f) { if (fresh) fputs(header, f); fputs(line, f); fclose(f); }
-        }
-        fputs(header, stdout);
-        fputs(line, stdout);
-        if (all_errors) fprintf(stderr, "ERROR: %ld wrong values after redistribution\n", all_errors);
-        free(col);
-    }
+    if (rank == 0)
+        emit_csv(&c, cas, method, P, N, from_grid, to_grid, c.placement, nodes,
+                 med, lo, hi, max_bytes, max_msgs, all_errors == 0);
+
+    free(pack);
+    free(exch);
+    free(unpk);
+    free(tot);
 
     free(src); free(dst); free(sbox); free(rbox); free(scount); free(sdispl); free(rcount); free(rdispl);
-    free(in); free(out); free(sbuf); free(rbuf); free(req); free(t); free(tmax);
+    free(in); free(out); free(sbuf); free(rbuf); free(req); free(t);
     if (is_w) {
         for (int p = 0; p < P; p++) {
             if (stype[p] != MPI_BYTE) MPI_Type_free(&stype[p]);

@@ -1,0 +1,17 @@
+id,case,method,N,P,placement,setup_us
+YZ-M1,ypencil_zpencil,alltoallv,512,2,1node-half,0.000
+YZ-M2,ypencil_zpencil,p2p,512,2,1node-half,0.000
+P15,ypencil_zpencil,alltoallw,512,2,1node-half,49.726
+P17,ypencil_zpencil,library,512,2,1node-half,4730.183
+YZ-M1,ypencil_zpencil,alltoallv,512,4,1node-half,0.000
+YZ-M2,ypencil_zpencil,p2p,512,4,1node-half,0.000
+P15,ypencil_zpencil,alltoallw,512,4,1node-half,38.003
+P17,ypencil_zpencil,library,512,4,1node-half,4413.902
+YZ-M1,ypencil_zpencil,alltoallv,512,8,1node-half,0.000
+YZ-M2,ypencil_zpencil,p2p,512,8,1node-half,0.000
+P15,ypencil_zpencil,alltoallw,512,8,1node-half,39.772
+P17,ypencil_zpencil,library,512,8,1node-half,5450.437
+YZ-M1,ypencil_zpencil,alltoallv,512,16,1node-half,0.000
+YZ-M2,ypencil_zpencil,p2p,512,16,1node-half,0.000
+P15,ypencil_zpencil,alltoallw,512,16,1node-half,48.810
+P17,ypencil_zpencil,library,512,16,1node-half,6534.866

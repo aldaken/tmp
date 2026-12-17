@@ -1,0 +1,22 @@
+# Build output
+/bin/
+/build/
+*.o
+*.obj
+*.a
+*.so
+*.so.*
+*.dylib
+*.exe
+a.out
+ 
+# Results, logs, hostfiles (bench.txt, env.txt, hosts.txt, ...)
+*.txt
+*.log
+slurm-*.out
+
+# Editors and IDEs
+.vscode/
+
+# OS files
+.DS_Store

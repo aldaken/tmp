@@ -39,8 +39,33 @@ ENV/
 .DS_Store
 Thumbs.db
 .vscode/
+.ccls-cache
 
 # Leo's benchmark
 leo/redist
 leo/redist_gpu
 results/logs/
+
+# djordje
+djordje/*
+djordje/!**.h
+djordje/!**.c
+djordje/!Makefile
+djordje/!README.md
+djordje/!**.py
+
+# Leo's outdated datasets (unpinned, compact, scatter)
+!leo/old_results/*/*.csv
+!leo/old_results/*/raw/*.csv
+
+
+# Keep only Saksham's selected benchmark results
+!saksham/cluster_results/
+!saksham/cluster_results/2decomp/
+!saksham/cluster_results/2decomp/**
+!saksham/cluster_results/costa/
+!saksham/cluster_results/costa/**
+!saksham/plots/
+
+# Exclude archived results and plots
+saksham/cluster_results/archive/

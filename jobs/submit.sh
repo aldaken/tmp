@@ -5,7 +5,11 @@
 #   jobs/submit.sh leo              submit a group of rows (see ROW_GROUPS)
 #   DRY=1 jobs/submit.sh leo        show what would run, submit nothing
 #   NS="64 128" jobs/submit.sh S07  only some sizes
-#   NODE=studgpu-node06 jobs/submit.sh leo   always the same machine
+#   PS="2 8" jobs/submit.sh S07 S09  only some rank counts (to add P values to a finished sweep)
+#   OUT=results/test jobs/submit.sh leo      write the CSV files to this folder (default: results)
+#   MAP_BY=compact jobs/submit.sh leo   rank placement: halves (default: first half of the ranks on socket 0,
+#       second half on socket 1), scatter (alternate) or compact (socket 0 first); the CSV placement
+#       column says which ("1node-halves", ...)
 #
 # What the cluster allows (measured November 2026):
 #   - 1 node per job on every partition: the plan's "Several nodes" rows cannot run here.
@@ -16,35 +20,47 @@
 # (needs dphpc_4gpu). Runs that fit neither are skipped with a message.
 #
 # Adding rows: one line per row in ROWS. The arguments are a template: {N} {P} {ROW} {CSV}
-# {RAW} are filled in for every run. Any MPI binary works; it does not need leo/redist's flags.
+# {RAW} {PLACEMENT} are filled in for every run. Any MPI binary works; it does not need leo/redist's flags.
 
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 NS=${NS:-"64 128 256 512 1024"}
+PS=${PS:-}                 # e.g. PS="2 8": only these P values (those a row does not list are skipped)
+OUT=${OUT:-results}        # folder for <row>.csv and raw/<row>.csv
+MAP_BY=${MAP_BY:-halves}; export MAP_BY   # rank placement over the two sockets: halves, scatter, compact
+PLACEMENT=${PLACEMENT:-1node-${MAP_BY}}   # written into the CSV; follows MAP_BY (see run_list.sbatch)
 TIME_SMALL=${TIME_SMALL:-02:00:00}
 TIME_BIG=${TIME_BIG:-04:00:00}
 BYTES_PER_ELEM=${BYTES_PER_ELEM:-16}     # complex double, as in the Sweep sheet
 ONE_JOB=${ONE_JOB:-1}      # 1: put all runs in the 16-core job, so they share one machine
-NODE=${NODE:-}             # e.g. studgpu-node06: always use this machine (same CPU for every sweep)
+NODE=${NODE:-}             # --nodelist: the cluster IGNORES it (asked for node02, got node10), so leave it empty
+                           # Do not use --constraint either: the cluster then allocates only 8 CPUs instead of 16.
+                           # dphpc_4gpu jobs run on 1080ti nodes anyway (Xeon E5-2630 v4); the host is in the CSV.
 
 # Block rows: leo/redist picks the grids itself. P=8: 2x2x2 blocks -> 4x2 x-pencils,
 # P=16: 2x2x4 blocks -> 4x4 x-pencils.
-LEO_ARGS="-N {N} --id {ROW} --placement 1node --csv {CSV} --raw {RAW}"
+LEO_ARGS="-N {N} --id {ROW} --placement {PLACEMENT} --csv {CSV} --raw {RAW}"
 ROWS="
 # row | P list | binary     | arguments
-S07   | 4,16   | leo/redist | --case slab_zx --method alltoallv ${LEO_ARGS}
-S09   | 4,16   | leo/redist | --case slab_zx --method p2p ${LEO_ARGS}
+S07   | 2,4,8,16 | leo/redist | --case slab_zx --method alltoallv ${LEO_ARGS}
+S09   | 2,4,8,16 | leo/redist | --case slab_zx --method p2p ${LEO_ARGS}
 B01   | 8,16   | leo/redist | --case block_xpencil --method alltoallv ${LEO_ARGS}
 B03   | 8,16   | leo/redist | --case block_xpencil --method p2p ${LEO_ARGS}
 B05   | 8,16   | leo/redist | --case block_xpencil --method alltoallw ${LEO_ARGS}
 # Example for another binary (uncomment and adapt):
 # S01 | 4,16   | vatsal/s01_slab_z_to_y | -N {N} -iter 50 -warmup 10 -check
+# djordje's executables
+ P11   | 4,16   | djordje/p11_pencil_y_to_z_m1 | -N {N} -check --id {ROW} --csv {CSV} --raw {RAW} --placement {PLACEMENT}
+ B07   | 8      | djordje/b07_block_to_slab_m1 | -N {N} -check --id {ROW} --csv {CSV} --raw {RAW} --placement {PLACEMENT}
+ B09   | 8      | djordje/b09_block_to_slab_m2 | -N {N} -check --id {ROW} --csv {CSV} --raw {RAW} --placement {PLACEMENT}
+ P13   | 4,16   | djordje/p13_pencil_y_to_z_m2 | -N {N} -check --id {ROW} --csv {CSV} --raw {RAW} --placement {PLACEMENT}
 "
+
 # Rows of the plan that need several nodes.
 BLOCKED="S02 S04 S06 S08 S10 S12 P02 P04 P06 P08 P09 P10 P12 P14 P16 P18 P19 P20 B02 B04 B06 B08 B10 B12 X01 X02 X03"
 
-declare -A ROW_GROUPS=( [leo]="S07 S09 B01 B03" [prathamesh]="B05" )
+declare -A ROW_GROUPS=( [leo]="S07 S09 B01 B03" [prathamesh]="B05" [djordje]="P11 P13 B07 B09" )
 
 trim() { local s=$1; s="${s#"${s%%[![:space:]]*}"}"; s="${s%"${s##*[![:space:]]}"}"; printf '%s' "$s"; }
 
@@ -69,11 +85,13 @@ for id in "${want[@]}"; do
     row=$(trim "${row}"); plist=$(trim "${plist}"); bin=$(trim "${bin}"); args=$(trim "${args}")
     [[ -x ${bin} || -n ${DRY:-} ]] || { echo "skip ${row}: ${bin} is not built"; continue; }
     for P in ${plist//,/ }; do
+        [[ -z ${PS} || " ${PS} " == *" ${P} "* ]] || continue
         for N in ${NS}; do
             # Memory: input, output, send and receive buffer, each one full tensor in total.
             mem_gb=$(( 4 * BYTES_PER_ELEM * N * N * N / 1073741824 ))
             a=${args//\{N\}/${N}}; a=${a//\{P\}/${P}}; a=${a//\{ROW\}/${row}}
-            a=${a//\{CSV\}/results/${row}.csv}; a=${a//\{RAW\}/results/raw/${row}.csv}
+            a=${a//\{CSV\}/${OUT}/${row}.csv}; a=${a//\{RAW\}/${OUT}/raw/${row}.csv}
+            a=${a//\{PLACEMENT\}/${PLACEMENT}}
             run="${row} ${P} ${N} ${bin} ${a}"
             if   (( P <= 4  && mem_gb <= 16 )); then small+="${run}"$'\n'
             elif (( P <= 16 && mem_gb <= 72 )); then big+="${run}"$'\n'
@@ -92,7 +110,7 @@ submit() {   # tier, run list, sbatch options...
         printf '%s' "${runs}"
         return 0
     fi
-    mkdir -p results/logs results/raw
+    mkdir -p results/logs "${OUT}/raw"
     local list; list="results/logs/runs-${tier}-$(date +%Y%m%d-%H%M%S).txt"
     printf '%s' "${runs}" > "${list}"
     echo "--- ${tier}: ${n} runs, list in ${list}"

@@ -1,0 +1,17 @@
+id,case,method,N,P,placement,setup_us
+YZ-M1,ypencil_zpencil,alltoallv,512,2,1node-half,0.000
+YZ-M2,ypencil_zpencil,p2p,512,2,1node-half,0.000
+P15,ypencil_zpencil,alltoallw,512,2,1node-half,50.750
+COSTA,ypencil_zpencil,costa,512,2,1node-half,167.675
+YZ-M1,ypencil_zpencil,alltoallv,512,4,1node-half,0.000
+YZ-M2,ypencil_zpencil,p2p,512,4,1node-half,0.000
+P15,ypencil_zpencil,alltoallw,512,4,1node-half,38.092
+COSTA,ypencil_zpencil,costa,512,4,1node-half,190.308
+YZ-M1,ypencil_zpencil,alltoallv,512,8,1node-half,0.000
+YZ-M2,ypencil_zpencil,p2p,512,8,1node-half,0.000
+P15,ypencil_zpencil,alltoallw,512,8,1node-half,39.172
+COSTA,ypencil_zpencil,costa,512,8,1node-half,315.863
+YZ-M1,ypencil_zpencil,alltoallv,512,16,1node-half,0.000
+YZ-M2,ypencil_zpencil,p2p,512,16,1node-half,0.000
+P15,ypencil_zpencil,alltoallw,512,16,1node-half,49.711
+COSTA,ypencil_zpencil,costa,512,16,1node-half,677.976
