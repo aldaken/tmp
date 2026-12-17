@@ -35,8 +35,14 @@ TIME_BIG=${TIME_BIG:-04:00:00}
 BYTES_PER_ELEM=${BYTES_PER_ELEM:-16}     # complex double, as in the Sweep sheet
 ONE_JOB=${ONE_JOB:-1}      # 1: put all runs in the 16-core job, so they share one machine
 NODE=${NODE:-}             # --nodelist: the cluster IGNORES it (asked for node02, got node10), so leave it empty
-                           # Do not use --constraint either: the cluster then allocates only 8 CPUs instead of 16.
-                           # dphpc_4gpu jobs run on 1080ti nodes anyway (Xeon E5-2630 v4); the host is in the CSV.
+# Node type: all results must come from the 1080 Ti nodes (2 x Xeon E5-2630 v4). How to ask for them
+# (checked with sbatch --test-only, December 2026):
+#   --gpus=1080ti:4, --constraint=1080ti   only 8 CPUs instead of 16 (2 per GPU once a model is named)
+#   --exclude, --nodelist                  ignored by the cluster
+#   --gpus=4 --prefer=1080ti               16 CPUs, on a 1080 Ti node whenever one is free  <- what we use
+# --prefer is only a wish, so jobs/run_list.sbatch checks the CPU and stops on any other node.
+# (For the 4-core dphpc account the wish is usually not met: use the default ONE_JOB=1.)
+PREFER=${PREFER:-1080ti}
 
 # Block rows: leo/redist picks the grids itself. P=8: 2x2x2 blocks -> 4x2 x-pencils,
 # P=16: 2x2x4 blocks -> 4x4 x-pencils.
@@ -122,5 +128,5 @@ submit() {   # tier, run list, sbatch options...
 if [[ ${ONE_JOB} == 1 ]]; then big="${small}${big}"; small=""; fi
 node_opt=(); [[ -n ${NODE} ]] && node_opt=(--nodelist="${NODE}")
 
-submit small "${small}" --account=dphpc --ntasks=4 --time="${TIME_SMALL}" "${node_opt[@]}"
-submit big   "${big}"   --account=dphpc_4gpu --gpus=4 --ntasks=16 --time="${TIME_BIG}" "${node_opt[@]}"
+submit small "${small}" --account=dphpc --ntasks=4 --prefer="${PREFER}" --time="${TIME_SMALL}" "${node_opt[@]}"
+submit big   "${big}"   --account=dphpc_4gpu --gpus=4 --ntasks=16 --prefer="${PREFER}" --time="${TIME_BIG}" "${node_opt[@]}"

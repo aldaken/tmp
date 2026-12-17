@@ -1,0 +1,48 @@
+# Toolchain (T1)
+
+Everything is built with Intel `icx`/`icpx` 2026.2.1, oneMKL 2026.2 and the cluster's Open MPI 4.1.6,
+using the flags in [flags.mk](../flags.mk) (`-O3 -march=broadwell -fp-model=precise`) and one thread per rank.
+
+## Install once
+
+Each team member installs it in their own account (2.3 GB in scratch). From the repository root on the cluster:
+
+```bash
+tools/install.sh download    # login node: downloads and checks the pinned packages
+sbatch tools/install.sh      # installs into /scratch/users/$USER/opt and tests it
+```
+
+The log `install-<jobid>.log` must end with `check passed`.
+
+## Build and run
+
+```bash
+source tools/env.sh          # in every new shell, before make
+make -C leo redist
+```
+
+`jobs/run_list.sbatch` sources `env.sh` itself. Your own job scripts must too.
+
+In your own Makefile:
+
+```make
+include ../flags.mk
+CFLAGS = $(OPTFLAGS) -std=c11 -Wall
+
+prog: prog.c
+	$(MPICC) $(CFLAGS) -DDPHP_BUILD_INFO='"$(BUILD_INFO)"' $< -o $@ $(MKL_LIBS)
+```
+
+`flags.mk` defines `MPICC`, `MPICXX`, `OPTFLAGS`, `MKL_LIBS` and `BUILD_INFO` (compiler, version and flags,
+for the CSV column `build`).
+
+## Settings
+
+Export these before `source tools/env.sh`:
+
+- `DPHPC_COMPILER=gcc`: gcc fallback (state it in the report).
+- `OMP_NUM_THREADS`, `MKL_NUM_THREADS`: default 1.
+- `DPHPC_OPT`: install folder, default `/scratch/users/$USER/opt`.
+
+To change the oneAPI version, run `tools/pin_oneapi.py <version>` to write a new lock file, then update
+`tools/versions.sh`. This changes the version for the whole team at once.
