@@ -5,6 +5,6 @@
 - /results/
 - /leo/redist
 - /leo/redist_gpu
-- /redistribution/redist
-- /redistribution/test_redist
-- /redistribution/libredist.a
+- /Source/redist
+- /Source/test_redist
+- /Source/libredist.a

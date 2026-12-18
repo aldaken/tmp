@@ -10,11 +10,11 @@
 #                 REQUIRE_CPU= runs anywhere, e.g. for tests)
 #
 #SBATCH --nodes=1
-#SBATCH --output=results/logs/%x-%j.out
+#SBATCH --output=Results/logs/%x-%j.out
 
 set -euo pipefail
 cd "${SLURM_SUBMIT_DIR}"
-mkdir -p results/raw
+mkdir -p Results/raw
 # The team's toolchain: oneAPI libraries for the binaries, one thread per rank (see tools/env.sh).
 # shellcheck source=tools/env.sh
 source tools/env.sh

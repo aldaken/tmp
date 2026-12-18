@@ -4,8 +4,20 @@
 - project plan: [Google Sheets](https://docs.google.com/spreadsheets/d/13OrB7K3n3UYXcR-GGJLeellqNKXkWfRjlyTuD8gP7tI/edit?usp=sharing)
 - mattermost channel: [Mattermost](https://chat.spcl.inf.ethz.ch/spcl/channels/dphpc26---tensor-partitioning)
 
+## Repository layout
+| Folder | Contents |
+|---|---|
+| [`Source/`](Source/) | the unified redistribution engine, benchmark binary and tests: use this for all new runs |
+| [`jobs/`](jobs/) | Slurm submission scripts |
+| [`tools/`](tools/) | toolchain install, environment and library checks |
+| [`Results/`](Results/) | measured CSVs of the plan rows |
+| [`Report/`](Report/) | the LaTeX report |
+| [`Personal/`](Personal/) | each member's earlier code, experiments and plots (`leo`, `vatsal`, `djordje`, `saksham`, `prathamesh`, `Maximilian`); kept as reference |
+
+`common.h` (timing, CSV format) and `flags.mk` (compiler flags) at the top level are shared by everything.
+
 ## Report
-in [`report`](report/), run
+in [`Report`](Report/), run
 ```bash
 make report.pdf
 ```
@@ -37,11 +49,11 @@ make <...> # compile
 jobs/submit.sh S07 B01  
 ```
 
-See [redistribution/README.md](redistribution/README.md) for all cases, methods, process-grid options, and the callable API.
+See [Source/README.md](Source/README.md) for all cases, methods, process-grid options, and the callable API.
 
 - watch -> `squeue`
 - kill -> `scancel <jobid>`
-- output -> see the `results/logs/` job log
+- output -> see the `Results/logs/` job log
 
 On the cluster, the course tag is either **`dphpc`** (200h, max 24h runtime) or `dphpc_4gpu` (50h) if you need four GPUs.
 
@@ -82,44 +94,44 @@ if the node does not have the 1080 Ti nodes' CPU (Xeon E5-2630 v4). Every CSV li
 Repeat a sweep in several jobs: without pinning the same run differed by about 50% between jobs at N=64
 and by about 4% from N=256 on; with pinning the spread is below about 3.5%.
 
-`python3 leo/plot.py` turns `results/*.csv` into figures (`results/plots/`) and a summary table.
+`python3 Personal/leo/plot.py` turns `Results/*.csv` into figures (`Results/plots/`) and a summary table.
 
 #### Unified benchmark and legacy files
 
 | File | Purpose |
 |---|---|
-| `redistribution/redist.c`, `redistribution/redist.h` | common box-based M1–M3 engine and reusable `create` / `exec` transpose API |
-| `redistribution/bench.c` | common CPU/MPI CLI benchmark, built as `redistribution/redist` |
-| `leo/redist.c`, `vatsal/src/redist.c`, `saksham/saksham_bundle/saksham/src/redist_yz.c` | historical source implementations; not used for new unified runs |
+| `Source/redist.c`, `Source/redist.h` | common box-based M1–M3 engine and reusable `create` / `exec` transpose API |
+| `Source/bench.c` | common CPU/MPI CLI benchmark, built as `Source/redist` |
+| `Personal/leo/redist.c`, `Personal/vatsal/src/redist.c`, `Personal/saksham/saksham_bundle/saksham/src/redist_yz.c` | historical source implementations; not used for new unified runs |
 | `jobs/submit.sh`, `jobs/run_list.sbatch` | choose the runs and submit them to Slurm |
-| `leo/plot.py` | figures and summary table from `results/*.csv` |
+| `Personal/leo/plot.py` | figures and summary table from `Results/*.csv` |
 
 One run on your own machine (needs an MPI installation):
 ```bash
-DPHPC_COMPILER=gcc make -C redistribution
-mpirun --oversubscribe -np 4 redistribution/redist --case slab_zx --method alltoallv -N 64
+DPHPC_COMPILER=gcc make -C Source
+mpirun --oversubscribe -np 4 Source/redist --case slab_zx --method alltoallv -N 64
 ```
-The seven cases and all three methods are listed in [redistribution/README.md](redistribution/README.md).
+The seven cases and all three methods are listed in [Source/README.md](Source/README.md).
 The output line reports `correct=yes` if the redistribution was correct.
 
-The file `.rsync-filter` makes `rsync -F` skip `results/` and compiled programs.
+The file `.rsync-filter` makes `rsync -F` skip `Results/` and compiled programs.
 
 The full sweep on the cluster:
 ```bash
-# on your machine: copy the code. Never copy results/, or older files overwrite newer ones there.
-rsync -avzCF --exclude results . <name>@student-cluster.inf.ethz.ch:/home/<name>/dphpc
+# on your machine: copy the code. Never copy Results/, or older files overwrite newer ones there.
+rsync -avzCF --exclude Results . <name>@student-cluster.inf.ethz.ch:/home/<name>/dphpc
 # on the cluster
-cd dphpc && source tools/env.sh && make -C redistribution
+cd dphpc && source tools/env.sh && make -C Source
 DRY=1 jobs/submit.sh unified      # shows the runs, submits nothing
 jobs/submit.sh unified
 squeue -u <name>                  # empty list = finished
 # on your machine: fetch the results and plot them
-rsync -az --include='*/' --include='*.csv' --exclude='*' <name>@student-cluster.inf.ethz.ch:/home/<name>/dphpc/results/ results/
-python3 leo/plot.py
+rsync -az --include='*/' --include='*.csv' --exclude='*' <name>@student-cluster.inf.ethz.ch:/home/<name>/dphpc/Results/ Results/
+python3 Personal/leo/plot.py
 ```
 Use `NS` and `PS` to select the sizes and ranks for a sweep; the defaults match the work plan's common sizes.
 N=1024 is an optional extension and should only be selected for P >= 8.
-- results -> `results/<row>.csv` (one line per run) and `results/raw/<row>.csv` (every iteration)
-- logs -> `results/logs/`
+- results -> `Results/<row>.csv` (one line per run) and `Results/raw/<row>.csv` (every iteration)
+- logs -> `Results/logs/`
 - to add your rows: one line in the `ROWS` table in `jobs/submit.sh` (row, P list, binary,
   argument template with `{N} {P} {ROW} {CSV} {RAW}`). Any MPI binary works.
