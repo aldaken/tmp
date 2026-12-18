@@ -92,7 +92,7 @@ exchange) and `slab2pencil_pinning.png` (unpinned run relative to pinned).
 
 Elements are 8-byte `double`, as in `vatsal/src/common.h`. Build with
 `make CFLAGS="-O2 -std=c11 -DCOMPLEX_ELEM"` for 16-byte complex double
-(the plan's Sweep tab and `leo/redist.c`). The `elem_bytes` output column
+(the plan's Sweep tab and `redistribution/`). The `elem_bytes` output column
 says which one a result used.
 
 ## Output (CSV, one row per method and N)

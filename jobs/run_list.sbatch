@@ -41,7 +41,8 @@ MPIRUN_FLAGS=${MPIRUN_FLAGS:-"--oversubscribe --mca btl_vader_single_copy_mechan
 MAP_BY=${MAP_BY:-halves}
 map_flags() {   # argument: number of ranks P
     case ${MAP_BY} in
-        halves)  if (( $1 >= 2 && $1 % 2 == 0 )); then echo "--map-by ppr:$(( $1 / 2 )):socket"
+        halves)  if (( $1 == 1 )); then echo "--map-by core"
+                 elif (( $1 >= 2 && $1 % 2 == 0 )); then echo "--map-by ppr:$(( $1 / 2 )):socket"
                  else echo "--map-by socket"; fi ;;
         scatter) echo "--map-by socket" ;;
         compact) echo "--map-by core" ;;

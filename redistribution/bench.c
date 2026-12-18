@@ -1,0 +1,165 @@
+#include "redist.h"
+
+#include <mpi.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "../common.h"
+
+static void usage(FILE *stream)
+{
+    fprintf(stream,
+            "usage: redist --case CASE --method alltoallv|p2p|alltoallw -N n [options]\n"
+            "cases: slab_zy slab_zx pencil_xy ypencil_zpencil block_xpencil block_zslab slab_xpencil\n"
+            "options: --Nx n --Ny n --Nz n --grid gx,gy,gz --pgrid px,pz\n"
+            "         --warmup 20 --iters 100 --rot-k k --id ROW --csv FILE --raw FILE\n");
+}
+
+static void parse_benchmark_args(int argc, char **argv,
+                                 const char **case_name, const char **method_name,
+                                 int grid[3], int pgrid[2])
+{
+    for (int i = 1; i < argc; i++) {
+        if (!strcmp(argv[i], "--case") && i + 1 < argc)
+            *case_name = argv[++i];
+        else if (!strcmp(argv[i], "--method") && i + 1 < argc)
+            *method_name = argv[++i];
+        else if (!strcmp(argv[i], "--grid") && i + 1 < argc)
+            sscanf(argv[++i], "%d,%d,%d", &grid[0], &grid[1], &grid[2]);
+        else if (!strcmp(argv[i], "--pgrid") && i + 1 < argc)
+            sscanf(argv[++i], "%d,%d", &pgrid[0], &pgrid[1]);
+        else if (!strcmp(argv[i], "--pr") && i + 1 < argc)
+            pgrid[0] = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--pc") && i + 1 < argc)
+            pgrid[1] = atoi(argv[++i]);
+    }
+}
+
+int main(int argc, char **argv)
+{
+    MPI_Init(&argc, &argv);
+    int rank, size;
+    MPI_Comm_rank(MPI_COMM_WORLD, &rank);
+    MPI_Comm_size(MPI_COMM_WORLD, &size);
+
+    struct RunConfig config = parse_input(argc, argv);
+    if (config.help) {
+        if (rank == 0) usage(stdout);
+        MPI_Finalize();
+        return 0;
+    }
+
+    const char *case_name = NULL, *method_name = NULL;
+    int grid[3] = {0, 0, 0}, pgrid[2] = {0, 0};
+    parse_benchmark_args(argc, argv, &case_name, &method_name, grid, pgrid);
+    if (!case_name || !method_name || config.Nx <= 0 || config.Ny <= 0 ||
+        config.Nz <= 0 || config.iterations < 1 || config.warmup < 0) {
+        if (rank == 0) usage(stderr);
+        MPI_Abort(MPI_COMM_WORLD, 1);
+    }
+
+    long dims[3] = {config.Nx, config.Ny, config.Nz};
+    redistribution_plan *plan = NULL;
+    int create_error = redistribution_plan_create(MPI_COMM_WORLD, case_name,
+                                                  method_name, dims, grid, pgrid,
+                                                  config.rot_k, &plan);
+    int any_create_error = 0;
+    MPI_Allreduce(&create_error, &any_create_error, 1, MPI_INT, MPI_MIN,
+                  MPI_COMM_WORLD);
+    if (any_create_error != 0) {
+        if (rank == 0)
+            fprintf(stderr, "invalid redistribution case, method, or process grid\n");
+        MPI_Abort(MPI_COMM_WORLD, 1);
+    }
+
+    redistribution_plan_get_grids(plan, grid, pgrid);
+    config.pr = pgrid[0];
+    config.pc = pgrid[1];
+
+    size_t input_count, output_count;
+    redistribution_plan_local_counts(plan, &input_count, &output_count);
+    elem_t *input = malloc((input_count ? input_count : 1) * sizeof(*input));
+    elem_t *output = malloc((output_count ? output_count : 1) * sizeof(*output));
+    int memory_error = !input || !output;
+    int any_memory_error = 0;
+    MPI_Allreduce(&memory_error, &any_memory_error, 1, MPI_INT, MPI_MAX,
+                  MPI_COMM_WORLD);
+    if (any_memory_error) {
+        if (rank == 0) fprintf(stderr, "out of memory allocating local tensor boxes\n");
+        free(input);
+        free(output);
+        redistribution_plan_destroy(plan);
+        MPI_Abort(MPI_COMM_WORLD, 1);
+    }
+    redistribution_fill_test_data(plan, input);
+
+    double *times[4];
+    for (int phase = 0; phase < 4; phase++)
+        times[phase] = malloc((size_t)config.iterations * sizeof(double));
+    int timing_memory_error = !times[0] || !times[1] || !times[2] || !times[3];
+    int any_timing_memory_error = 0;
+    MPI_Allreduce(&timing_memory_error, &any_timing_memory_error, 1, MPI_INT,
+                  MPI_MAX, MPI_COMM_WORLD);
+    if (any_timing_memory_error) {
+        if (rank == 0) fprintf(stderr, "out of memory allocating timing arrays\n");
+        for (int phase = 0; phase < 4; phase++) free(times[phase]);
+        free(input);
+        free(output);
+        redistribution_plan_destroy(plan);
+        MPI_Abort(MPI_COMM_WORLD, 1);
+    }
+
+    for (int iteration = -config.warmup; iteration < config.iterations; iteration++) {
+        double phase_seconds[3];
+        MPI_Barrier(MPI_COMM_WORLD);
+        if (redistribution_plan_exec(plan, input, output, phase_seconds) != 0) {
+            if (rank == 0) fprintf(stderr, "redistribution execution failed\n");
+            MPI_Abort(MPI_COMM_WORLD, 1);
+        }
+        if (iteration >= 0) {
+            times[0][iteration] = 1.0e6 * phase_seconds[0];
+            times[1][iteration] = 1.0e6 * phase_seconds[1];
+            times[2][iteration] = 1.0e6 * phase_seconds[2];
+            times[3][iteration] = 1.0e6 * (phase_seconds[0] + phase_seconds[1] +
+                                           phase_seconds[2]);
+        }
+    }
+
+    long local_errors = redistribution_check_test_data(plan, output);
+    long total_errors = 0;
+    MPI_Reduce(&local_errors, &total_errors, 1, MPI_LONG, MPI_SUM, 0,
+               MPI_COMM_WORLD);
+
+    const double *timings[4] = {times[0], times[1], times[2], times[3]};
+    double medians[4], ci_low[4], ci_high[4];
+    finalize_timing(&config, case_name, method_name, size, config.N, timings,
+                    MPI_COMM_WORLD, medians, ci_low, ci_high);
+
+    long local_bytes = 0, local_messages = 0;
+    long max_bytes = 0, max_messages = 0;
+    redistribution_plan_remote_stats(plan, &local_bytes, &local_messages);
+    MPI_Reduce(&local_bytes, &max_bytes, 1, MPI_LONG, MPI_MAX, 0, MPI_COMM_WORLD);
+    MPI_Reduce(&local_messages, &max_messages, 1, MPI_LONG, MPI_MAX, 0,
+               MPI_COMM_WORLD);
+
+    int nodes = count_nodes(MPI_COMM_WORLD);
+    char from_grid[48], to_grid[48];
+    redistribution_plan_layout_names(plan, from_grid, sizeof(from_grid),
+                                      to_grid, sizeof(to_grid));
+    if (rank == 0) {
+        emit_csv(&config, case_name, method_name, size, config.N,
+                 from_grid, to_grid, config.placement, nodes,
+                 medians, ci_low, ci_high, max_bytes, max_messages,
+                 total_errors == 0);
+        if (total_errors != 0)
+            fprintf(stderr, "verification failed: %ld incorrect elements\n", total_errors);
+    }
+
+    for (int phase = 0; phase < 4; phase++) free(times[phase]);
+    free(input);
+    free(output);
+    redistribution_plan_destroy(plan);
+    MPI_Finalize();
+    return total_errors ? 2 : 0;
+}

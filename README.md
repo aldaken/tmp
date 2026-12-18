@@ -37,9 +37,11 @@ make <...> # compile
 jobs/submit.sh S07 B01  
 ```
 
+See [redistribution/README.md](redistribution/README.md) for all cases, methods, process-grid options, and the callable API.
+
 - watch -> `squeue`
 - kill -> `scancel <jobid>`
-- output -> see `slurm-<jobid>.out`
+- output -> see the `results/logs/` job log
 
 On the cluster, the course tag is either **`dphpc`** (200h, max 24h runtime) or `dphpc_4gpu` (50h) if you need four GPUs.
 
@@ -82,41 +84,41 @@ and by about 4% from N=256 on; with pinning the spread is below about 3.5%.
 
 `python3 leo/plot.py` turns `results/*.csv` into figures (`results/plots/`) and a summary table.
 
-#### How to reproduce Leo's rows (S07, S09, B01, B03)
-Which file does what:
+#### Unified benchmark and legacy files
 
 | File | Purpose |
 |---|---|
-| `leo/redist.c` | the benchmark (CPU, MPI); built as `leo/redist`; **all results in `results/` come from this** |
-| `leo/redist_gpu.cu` | the same benchmark on GPUs; tested at P=4 on 4 GPUs (`dphpc_4gpu`), not used for any results yet |
+| `redistribution/redist.c`, `redistribution/redist.h` | common box-based M1–M3 engine and reusable `create` / `exec` transpose API |
+| `redistribution/bench.c` | common CPU/MPI CLI benchmark, built as `redistribution/redist` |
+| `leo/redist.c`, `vatsal/src/redist.c`, `saksham/saksham_bundle/saksham/src/redist_yz.c` | historical source implementations; not used for new unified runs |
 | `jobs/submit.sh`, `jobs/run_list.sbatch` | choose the runs and submit them to Slurm |
 | `leo/plot.py` | figures and summary table from `results/*.csv` |
 
 One run on your own machine (needs an MPI installation):
 ```bash
-cd leo && make redist
-mpirun --oversubscribe -np 4 ./redist --case slab_zx --method alltoallv -N 64
+DPHPC_COMPILER=gcc make -C redistribution
+mpirun --oversubscribe -np 4 redistribution/redist --case slab_zx --method alltoallv -N 64
 ```
-`--case` is `slab_zx` or `block_xpencil`, `--method` is `alltoallv` or `p2p`, `-N` is the cube size.
-The output line ends in `yes` if the redistribution was correct.
+The seven cases and all three methods are listed in [redistribution/README.md](redistribution/README.md).
+The output line reports `correct=yes` if the redistribution was correct.
 
-The file `.rsync-filter` makes `rsync -F` skip `results/` and the compiled programs of `leo/` (add yours to it).
+The file `.rsync-filter` makes `rsync -F` skip `results/` and compiled programs.
 
 The full sweep on the cluster:
 ```bash
 # on your machine: copy the code. Never copy results/, or older files overwrite newer ones there.
 rsync -avzCF --exclude results . <name>@student-cluster.inf.ethz.ch:/home/<name>/dphpc
 # on the cluster
-cd dphpc && make -C leo redist
-DRY=1 jobs/submit.sh leo          # shows the runs, submits nothing
-jobs/submit.sh leo
+cd dphpc && source tools/env.sh && make -C redistribution
+DRY=1 jobs/submit.sh unified      # shows the runs, submits nothing
+jobs/submit.sh unified
 squeue -u <name>                  # empty list = finished
 # on your machine: fetch the results and plot them
 rsync -az --include='*/' --include='*.csv' --exclude='*' <name>@student-cluster.inf.ethz.ch:/home/<name>/dphpc/results/ results/
 python3 leo/plot.py
 ```
-The sweep is P = 4, 16 (slab) and 8, 16 (block) for N = 64 to 1024, in one job of about 30 minutes.
-Repeat it in a few jobs: the same run varies a lot between jobs at N=64.
+Use `NS` and `PS` to select the sizes and ranks for a sweep; the defaults match the work plan's common sizes.
+N=1024 is an optional extension and should only be selected for P >= 8.
 - results -> `results/<row>.csv` (one line per run) and `results/raw/<row>.csv` (every iteration)
 - logs -> `results/logs/`
 - to add your rows: one line in the `ROWS` table in `jobs/submit.sh` (row, P list, binary,
