@@ -1,5 +1,8 @@
 # Prathamesh — Person 5
 
+The shared M1–M3 implementation is now maintained in [`redistribution/`](../redistribution/);
+the benchmark sources in this folder are retained as historical references.
+
 | Item | What it is | Status |
 |---|---|---|
 | Shared task: α-β ping-pong | Measures latency (α) and time per byte (β = 1/bandwidth). Feeds the 'Alpha-beta model' calculator and the "α-β model fit" analysis. | Code done, tested locally. On the student cluster it can only measure inside one node (see below). Cluster run pending |

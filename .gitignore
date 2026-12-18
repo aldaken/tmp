@@ -22,6 +22,7 @@ plots/
 # Compiled C / MPI binaries and objects
 *.o
 *.obj
+*.a
 *.exe
 *.out
 vatsal/bin/
@@ -44,6 +45,8 @@ Thumbs.db
 # Leo's benchmark
 leo/redist
 leo/redist_gpu
+redistribution/redist
+redistribution/test_redist
 results/logs/
 
 # djordje

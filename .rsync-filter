@@ -5,6 +5,9 @@
 - /results/
 - /leo/redist
 - /leo/redist_gpu
+- /redistribution/redist
+- /redistribution/test_redist
+- /redistribution/libredist.a
 - /fft/heffte_fft
 - /fft/decomp_fft
 - /fft/cdft_fft
