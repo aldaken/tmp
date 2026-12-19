@@ -77,22 +77,41 @@ int main(int argc, char **argv)
     config.pr = pgrid[0];
     config.pc = pgrid[1];
 
+    /* Buffer rotation (WORKPLAN, "Cache"): rot_k sets of input and output tensors, and run i uses
+     * set i mod rot_k, so that small tensors do not stay in the cache from one run to the next. This
+     * covers every method; M1/M2 also rotate their staging buffers inside the plan, M3 has none. */
+    const int sets = config.rot_k > 0 ? config.rot_k : 1;
     size_t input_count, output_count;
     redistribution_plan_local_counts(plan, &input_count, &output_count);
-    elem_t *input = malloc((input_count ? input_count : 1) * sizeof(*input));
-    elem_t *output = malloc((output_count ? output_count : 1) * sizeof(*output));
-    int memory_error = !input || !output;
+    elem_t **inputs = calloc((size_t)sets, sizeof(*inputs));
+    elem_t **outputs = calloc((size_t)sets, sizeof(*outputs));
+    int memory_error = !inputs || !outputs;
+    for (int set = 0; !memory_error && set < sets; set++) {
+        inputs[set] = malloc((input_count ? input_count : 1) * sizeof(**inputs));
+        outputs[set] = malloc((output_count ? output_count : 1) * sizeof(**outputs));
+        memory_error = !inputs[set] || !outputs[set];
+    }
     int any_memory_error = 0;
     MPI_Allreduce(&memory_error, &any_memory_error, 1, MPI_INT, MPI_MAX,
                   MPI_COMM_WORLD);
     if (any_memory_error) {
-        if (rank == 0) fprintf(stderr, "out of memory allocating local tensor boxes\n");
-        free(input);
-        free(output);
-        redistribution_plan_destroy(plan);
+        if (rank == 0)
+            fprintf(stderr, "out of memory allocating %d sets of local tensor boxes (lower --rot-k)\n", sets);
         MPI_Abort(MPI_COMM_WORLD, 1);
     }
-    redistribution_fill_test_data(plan, input);
+    for (int set = 0; set < sets; set++) {
+        redistribution_fill_test_data(plan, inputs[set]);
+        memset(outputs[set], 0, output_count * sizeof(**outputs));   /* touch the pages */
+    }
+
+    /* Check before timing (WORKPLAN, "Correctness"): a wrong run is reported, but not timed. */
+    if (redistribution_plan_exec(plan, inputs[0], outputs[0], NULL) != 0) {
+        if (rank == 0) fprintf(stderr, "redistribution execution failed\n");
+        MPI_Abort(MPI_COMM_WORLD, 1);
+    }
+    long local_errors = redistribution_check_test_data(plan, outputs[0]);
+    long total_errors = 0;
+    MPI_Allreduce(&local_errors, &total_errors, 1, MPI_LONG, MPI_SUM, MPI_COMM_WORLD);
 
     double *times[4];
     for (int phase = 0; phase < 4; phase++)
@@ -103,17 +122,17 @@ int main(int argc, char **argv)
                   MPI_MAX, MPI_COMM_WORLD);
     if (any_timing_memory_error) {
         if (rank == 0) fprintf(stderr, "out of memory allocating timing arrays\n");
-        for (int phase = 0; phase < 4; phase++) free(times[phase]);
-        free(input);
-        free(output);
-        redistribution_plan_destroy(plan);
         MPI_Abort(MPI_COMM_WORLD, 1);
     }
 
-    for (int iteration = -config.warmup; iteration < config.iterations; iteration++) {
+    for (int phase = 0; phase < 4; phase++)
+        memset(times[phase], 0, (size_t)config.iterations * sizeof(double));
+    for (int iteration = -config.warmup; total_errors == 0 && iteration < config.iterations;
+         iteration++) {
+        const int set = buffer_rotation_index(iteration, sets);
         double phase_seconds[3];
         MPI_Barrier(MPI_COMM_WORLD);
-        if (redistribution_plan_exec(plan, input, output, phase_seconds) != 0) {
+        if (redistribution_plan_exec(plan, inputs[set], outputs[set], phase_seconds) != 0) {
             if (rank == 0) fprintf(stderr, "redistribution execution failed\n");
             MPI_Abort(MPI_COMM_WORLD, 1);
         }
@@ -125,11 +144,6 @@ int main(int argc, char **argv)
                                            phase_seconds[2]);
         }
     }
-
-    long local_errors = redistribution_check_test_data(plan, output);
-    long total_errors = 0;
-    MPI_Reduce(&local_errors, &total_errors, 1, MPI_LONG, MPI_SUM, 0,
-               MPI_COMM_WORLD);
 
     const double *timings[4] = {times[0], times[1], times[2], times[3]};
     double medians[4], ci_low[4], ci_high[4];
@@ -157,8 +171,12 @@ int main(int argc, char **argv)
     }
 
     for (int phase = 0; phase < 4; phase++) free(times[phase]);
-    free(input);
-    free(output);
+    for (int set = 0; set < sets; set++) {
+        free(inputs[set]);
+        free(outputs[set]);
+    }
+    free(inputs);
+    free(outputs);
     redistribution_plan_destroy(plan);
     MPI_Finalize();
     return total_errors ? 2 : 0;

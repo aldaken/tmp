@@ -12,6 +12,7 @@
 #   OPTFLAGS        the optimization flags, for C and C++. A Makefile adds only flags that do not
 #                   change the generated code's speed (-std=..., -Wall, -I..., -D...)
 #   MKL_LIBS        link line for sequential oneMKL (one thread per rank)
+#   MKL_PAR_LIBS    link line for threaded oneMKL (OpenMP; only the single-rank baseline fft/mkl_fft, T5)
 #   BUILD_INFO      compiler, version and OPTFLAGS in one string without commas, for the CSV `build` column
 #   Libraries (T4), see the end of this file: HEFFTE_*, DECOMP_*, COSTA_*, CDFT_LIBS
 
@@ -26,6 +27,7 @@ ifeq ($(DPHPC_COMPILER),intel)
   # default (-fp-model=fast) may reorder floating-point operations.
   OPTFLAGS = -O3 -march=broadwell -fp-model=precise
   MKL_LIBS = -qmkl=sequential
+  MKL_PAR_LIBS = -qmkl=parallel
   OPENMP   = -fiopenmp
   COMPILER_VERSION := icx-$(shell icx --version 2>/dev/null | sed -n '1s/.*Compiler \([0-9.]*\).*/\1/p')
 else ifeq ($(DPHPC_COMPILER),gcc)
@@ -33,6 +35,7 @@ else ifeq ($(DPHPC_COMPILER),gcc)
   OPTFLAGS = -O3 -march=broadwell
   OPENMP   = -fopenmp
   MKL_LIBS = -L$(MKLROOT)/lib -Wl,-rpath,$(MKLROOT)/lib -lmkl_intel_lp64 -lmkl_sequential -lmkl_core -lpthread -lm -ldl
+  MKL_PAR_LIBS = -fopenmp -L$(MKLROOT)/lib -Wl,-rpath,$(MKLROOT)/lib -lmkl_intel_lp64 -lmkl_gnu_thread -lmkl_core -lpthread -lm -ldl
   COMPILER_VERSION := gcc-$(shell gcc -dumpfullversion 2>/dev/null)
 else
   $(error DPHPC_COMPILER=$(DPHPC_COMPILER) is not known: use intel or gcc)

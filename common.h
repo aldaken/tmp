@@ -55,6 +55,8 @@ static inline struct RunConfig parse_input(int argc, char **argv) {
             c.iterations = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--warmup") && i + 1 < argc)
             c.warmup = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--group-size") && i + 1 < argc)
+            c.group_size = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--pr") && i + 1 < argc)
             c.pr = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--pc") && i + 1 < argc)
@@ -90,7 +92,8 @@ static inline struct RunConfig parse_input(int argc, char **argv) {
      * number of elements (also when the shape is given with --Nx/--Ny/--Nz) */
     if (c.rot_k < 1)
         c.rot_k = buffer_rotation_k(lround(cbrt((double)c.Nx * c.Ny * c.Nz)), 16);
-    c.group_size = 20;
+    if (c.group_size < 1)   /* --group-size: timed runs per group (default 20, as in 5 x 20) */
+        c.group_size = 20;
     c.groups = c.iterations / c.group_size;
     if (c.groups < 1)
         c.groups = 1;
@@ -179,6 +182,8 @@ static inline void finalize_timing(struct RunConfig *c,
             int group_count = c->groups;
             if (iters / c->group_size < group_count)
                 group_count = iters / c->group_size;
+            if (group_count < 1)   /* fewer runs than one group: one group of all runs (std 0) */
+                group_count = 1;
             for (int g = 0; g < group_count; g++) {
                 int count = c->group_size;
                 if (g == group_count - 1 && iters - g * c->group_size < count)

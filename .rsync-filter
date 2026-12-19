@@ -11,6 +11,9 @@
 - /fft/heffte_fft
 - /fft/decomp_fft
 - /fft/cdft_fft
+- /fft/mkl_fft
 - /fft/*.o
 - /fft/*.mod
 - /fft/*.smod
+- /microbenchmarks/pingpong
+- /microbenchmarks/copy_bw
