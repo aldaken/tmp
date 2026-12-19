@@ -74,6 +74,18 @@ B11   | 1,2,4,8,16 | Source/redist | --case block_zslab --method alltoallw ${RED
 X01   | 1,2,4,8,16 | Source/redist | --case slab_xpencil --method alltoallv ${REDIST_ARGS}
 X02   | 1,2,4,8,16 | Source/redist | --case slab_xpencil --method p2p ${REDIST_ARGS}
 X03   | 1,2,4,8,16 | Source/redist | --case slab_xpencil --method alltoallw ${REDIST_ARGS}
+# M4 (T4): the libraries, rows of WORKPLAN's "Plan rows" table. P07/P17 are the plan sheet's rows.
+P07   | 1,2,4,8,16 | Source/redist | --case pencil_xy --method heffte ${REDIST_ARGS}
+P17   | 1,2,4,8,16 | Source/redist | --case ypencil_zpencil --method 2decomp ${REDIST_ARGS}
+M4_pencil_xy_2decomp | 1,2,4,8,16 | Source/redist | --case pencil_xy --method 2decomp ${REDIST_ARGS}
+M4_ypencil_zpencil_heffte | 1,2,4,8,16 | Source/redist | --case ypencil_zpencil --method heffte ${REDIST_ARGS}
+M4_slab_zy_costa | 1,2,4,8,16 | Source/redist | --case slab_zy --method costa ${REDIST_ARGS}
+M4_slab_zx_costa | 1,2,4,8,16 | Source/redist | --case slab_zx --method costa ${REDIST_ARGS}
+M4_pencil_xy_costa | 1,2,4,8,16 | Source/redist | --case pencil_xy --method costa ${REDIST_ARGS}
+M4_ypencil_zpencil_costa | 1,2,4,8,16 | Source/redist | --case ypencil_zpencil --method costa ${REDIST_ARGS}
+M4_block_xpencil_costa | 1,2,4,8,16 | Source/redist | --case block_xpencil --method costa ${REDIST_ARGS}
+M4_block_zslab_costa | 1,2,4,8,16 | Source/redist | --case block_zslab --method costa ${REDIST_ARGS}
+M4_slab_xpencil_costa | 1,2,4,8,16 | Source/redist | --case slab_xpencil --method costa ${REDIST_ARGS}
 # Example for another binary (uncomment and adapt):
 # S01 | 4,16   | Personal/vatsal/s01_slab_z_to_y | -N {N} -iter 50 -warmup 10 -check
 "
@@ -89,6 +101,7 @@ declare -A ROW_GROUPS=(
     [maximilian]="S05 S11 P05"
     [saksham]="P15 B11"
     [unified]="S01 S03 S05 S07 S09 S11 P01 P03 P05 P11 P13 P15 B01 B03 B05 B07 B09 B11 X01 X02 X03"
+    [m4]="P07 P17 M4_pencil_xy_2decomp M4_ypencil_zpencil_heffte M4_slab_zy_costa M4_slab_zx_costa M4_pencil_xy_costa M4_ypencil_zpencil_costa M4_block_xpencil_costa M4_block_zslab_costa M4_slab_xpencil_costa"
 )
 
 trim() { local s=$1; s="${s#"${s%%[![:space:]]*}"}"; s="${s%"${s##*[![:space:]]}"}"; printf '%s' "$s"; }

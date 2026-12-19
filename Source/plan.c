@@ -44,7 +44,7 @@ int redistribution_plan_create(MPI_Comm comm, const char *case_name,
         release_plan(plan);
         return -1;
     }
-    plan->rotation_sets = plan->method == METHOD_ALLTOALLW ? 1 :
+    plan->rotation_sets = plan->method == METHOD_ALLTOALLW || plan->method == METHOD_LIBRARY ? 1 :
                           (rotation_sets > 0 ? rotation_sets : 1);
 
     plan->source_boxes = malloc((size_t)plan->size * sizeof(*plan->source_boxes));

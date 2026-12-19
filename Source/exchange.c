@@ -1,4 +1,5 @@
 #include "redist_internal.h"
+#include "m4.h"
 
 #include <limits.h>
 #include <stdlib.h>
@@ -94,6 +95,39 @@ static int allocate_method_storage(redistribution_plan *plan)
     return 0;
 }
 
+/* M4: the library gets the boxes of every rank of the exchange communicator, indexed by its rank
+ * there (the same peers as M1-M3), and moves the data itself: no staging buffers here.
+ * COSTA gets all ranks instead: it describes the tensor as one matrix, which the boxes must cover
+ * completely, and the ranks of a pencil subcommunicator hold only part of it (ypencil_zpencil: one
+ * x range). It sends only non-empty overlaps, so it still moves the same data. */
+static int build_library_plan(redistribution_plan *plan)
+{
+    int all = plan->m4_library == M4_COSTA;
+    MPI_Comm comm = all ? plan->base_comm : plan->comm;
+    int peers = all ? plan->size : plan->comm_size;
+    m4_box *src = malloc((size_t)peers * sizeof(*src));
+    m4_box *dst = malloc((size_t)peers * sizeof(*dst));
+    if (redist_any_rank_failed(plan->base_comm, !src || !dst)) {
+        free(src);
+        free(dst);
+        return -1;
+    }
+    for (int i = 0; i < peers; i++) {
+        int peer = all ? i : plan->peer_world[i];
+        redistribution_box s = plan->source_boxes[peer];
+        redistribution_box d = plan->destination_boxes[peer];
+        src[i] = (m4_box){s.x0, s.x1, s.y0, s.y1, s.z0, s.z1};
+        dst[i] = (m4_box){d.x0, d.x1, d.y0, d.y1, d.z0, d.z1};
+    }
+    int pencil_case = plan->case_id == CASE_PENCIL_XY ? M4_PENCIL_XY :
+                      plan->case_id == CASE_YPENCIL_ZPENCIL ? M4_YPENCIL_ZPENCIL : M4_OTHER;
+    int error = m4_create(plan->m4_library, plan->m4_algorithm, pencil_case, plan->base_comm,
+                          comm, plan->dims, plan->pgrid, src, dst, &plan->m4);
+    free(src);
+    free(dst);
+    return redist_any_rank_failed(plan->base_comm, error != 0) ? -1 : 0;
+}
+
 int redist_build_exchange_plan(redistribution_plan *plan)
 {
     int peers = plan->comm_size;
@@ -149,6 +183,8 @@ int redist_build_exchange_plan(redistribution_plan *plan)
     plan->send_set_size = (size_t)(send_total ? send_total : 1);
     plan->receive_set_size = (size_t)(receive_total ? receive_total : 1);
 
+    if (plan->method == METHOD_LIBRARY) return build_library_plan(plan);
+
     allocation_failed = allocate_method_storage(plan);
     if (redist_any_rank_failed(plan->base_comm, allocation_failed)) return -1;
 
@@ -183,6 +219,10 @@ void redist_free_exchange_plan(redistribution_plan *plan)
                 plan->receive_types[i] != MPI_BYTE)
                 MPI_Type_free(&plan->receive_types[i]);
     }
+    if (plan->m4) {
+        m4_destroy(plan->m4);
+        plan->m4 = NULL;
+    }
     free(plan->send_boxes);
     free(plan->receive_boxes);
     free(plan->peer_world);
@@ -204,6 +244,17 @@ int redist_execute_exchange(redistribution_plan *plan, const elem_t *input,
                             elem_t *output, double phase_seconds[3])
 {
     double t0 = MPI_Wtime();
+    if (plan->method == METHOD_LIBRARY) {
+        /* M4: the library packs, exchanges and unpacks inside one call; all of it counts as exchange */
+        int error = m4_exec(plan->m4, input, output);
+        double t1 = MPI_Wtime();
+        if (phase_seconds) {
+            phase_seconds[0] = 0.0;
+            phase_seconds[1] = t1 - t0;
+            phase_seconds[2] = 0.0;
+        }
+        return error;
+    }
     int set = (int)(plan->run_index++ % (unsigned long)plan->rotation_sets);
     elem_t *send_base = NULL;
     elem_t *receive_base = NULL;

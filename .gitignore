@@ -47,6 +47,8 @@ Personal/leo/redist
 Personal/leo/redist_gpu
 Source/redist
 Source/test_redist
+Source/*.mod
+Source/libredist.a
 Results/logs/
 
 # djordje

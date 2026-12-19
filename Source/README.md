@@ -41,6 +41,16 @@ Every case supports the three hand-written methods:
 - `p2p` (M2): pack, nonblocking point-to-point exchange with only nonempty partners, unpack.
 - `alltoallw` (M3): one MPI subarray datatype per nonempty partner and `MPI_Alltoallw`, without manual pack/unpack.
 
+and the library methods (M4, T4), the same boxes moved by a library (`m4.h`, `m4.cpp`, `m4_decomp.f90`):
+
+| `--method` | Library | Cases |
+|---|---|---|
+| `heffte` (alltoallv), `heffte_alltoall`, `heffte_p2p`, `heffte_p2p_plined` | heFFTe 2.4.1 `reshape3d`, no local reorder | all |
+| `costa` | COSTA 2.3.3 `transform`, the tensor as an Nz × (Ny·Nx) matrix | all |
+| `2decomp` | 2DECOMP&FFT 2.2.0 `transpose_x_to_y` / `transpose_y_to_z` | `pencil_xy`, `ypencil_zpencil` |
+
+M4 is built when `tools/env.sh` finds the libraries (`tools/install.sh`); otherwise `m4_stub.c` takes its place and the M4 methods stop with a message. The libraries do the whole redistribution in one call, so M4 reports all its time as `exchange_us` (pack and unpack are 0). heFFTe uses the same exchange communicator as M1–M3; COSTA always gets all ranks (it needs boxes covering the whole tensor) and sends only non-empty overlaps. 2DECOMP's ranks are renumbered so that its grid matches the plan's, and plan creation checks that its pencils equal the plan's boxes. 2DECOMP keeps one decomposition per process, so one `2decomp` plan at a time. Rows: `jobs/submit.sh m4`.
+
 The two pencil-to-pencil cases use a communicator for their actual exchange group: `pencil_xy` groups ranks sharing the z-pencil index, and `ypencil_zpencil` groups ranks sharing the x-pencil index. Other layouts use the supplied communicator. Layouts are represented as per-rank boxes and the same intersection-based communication engine implements all three methods.
 
 ## Code map
@@ -53,7 +63,8 @@ The implementation is split by responsibility so a reader can follow a transpose
 | `redist.h` | Public opaque-plan API used by benchmark and FFT clients |
 | `redist_internal.h` | Private plan state and interfaces between implementation modules |
 | `layout.c` | Case/method parsing, process-grid validation, rank boxes, and pencil communicators |
-| `exchange.c` | Box intersections, packing, MPI datatype setup, and M1–M3 execution |
+| `exchange.c` | Box intersections, packing, MPI datatype setup, and M1–M4 execution |
+| `m4.h`, `m4.cpp`, `m4_decomp.f90`, `m4_stub.c` | M4: heFFTe, COSTA and 2DECOMP behind the plan interface |
 | `plan.c` | Collective plan creation and cleanup |
 | `redist.c` | Public execution/accessor functions and deterministic correctness data |
 | `test_all.c` | MPI correctness matrix across cases, methods, rank counts, and pencil-grid shapes |
