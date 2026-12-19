@@ -91,27 +91,89 @@ related work. For a report like this, anywhere between 2 and 8
 references. Briefly explain what they do. In the end contrast to what
 you do to make now precisely clear what your contribution is.
 
-\section{Background: Whatever the Background is}\label{sec:background}
+\section{Background: Distributed 3D FFTs}\label{sec:background}
 
-Give a short, self-contained summary of necessary
-background information. For example, assume you present an
-implementation of sorting algorithms. You could organize into sorting
-definition, algorithms considered, and asymptotic runtime statements. The goal of the
-background section is to make the paper self-contained for an audience
-as large as possible. As in every section
-you start with a very brief overview of the section. Here it could be as follows: In this section 
-we formally define the sorting problem we consider and introduce the algorithms we use
-including a cost analysis.
+This section defines the 3D FFT we compute, the layouts in which a tensor can be divided over $P$ ranks,
+and the transposes that move it between them. It then describes the two ways to compute a distributed
+3D FFT, slabs and pencils, with the communication each needs, and the case in which the data starts and
+ends on one rank.
 
-\mypar{Sorting}
-Precisely define sorting problem you consider.
+\mypar{3D DFT}
+For a complex tensor $x \in \C^{N_x \times N_y \times N_z}$ the forward 3D DFT is
+\begin{equation}\label{eq:dft3}
+  y_{k_x k_y k_z} = \sum_{n_z=0}^{N_z-1} \sum_{n_y=0}^{N_y-1} \sum_{n_x=0}^{N_x-1}
+    x_{n_x n_y n_z}\,
+    \omega_{N_x}^{k_x n_x}\, \omega_{N_y}^{k_y n_y}\, \omega_{N_z}^{k_z n_z}
+\end{equation}
+with $\omega_n = e^{-2\pi i/n}$; the backward DFT uses $\omega_n^{-1}$. Neither is scaled, so backward(forward($x$)) $= N x$ with
+$N = N_x N_y N_z$. The sums separate: the 3D DFT is a 1D DFT along every line in $x$, then along every
+line in $y$, then in $z$, in any order. Each 1D DFT is computed with a fast Fourier transform
+(FFT)~\cite{Cooley:65}, so the whole transform costs about $5N\log_2 N$ floating-point operations.
+We store the tensor in double-precision complex numbers (16\,B per element) with $x$ varying fastest,
+then $y$, then $z$. Lines in $x$ are therefore contiguous in memory; lines in $y$ have stride $N_x$
+and lines in $z$ stride $N_xN_y$.
 
-\mypar{Sorting algorithms}
-Explain the algorithm you use including their costs.
+\mypar{Layouts}
+On $P$ ranks every rank owns one box of the tensor. A layout splits one, two or three axes:
+\begin{itemize}
+\item \emph{slabs} split one axis into $P$ parts (z-slabs split $z$, and so on); the other two axes are
+  complete on each rank;
+\item \emph{pencils} split two axes over a $p_r \times p_c$ process grid, $p_r p_c = P$; an x-pencil
+  holds whole lines in $x$;
+\item \emph{blocks} split all three axes over a $g_x \times g_y \times g_z$ grid.
+\end{itemize}
+An FFT along an axis needs that axis complete on one rank. Slabs keep two axes complete, pencils only
+one, and blocks none. Slabs limit the number of ranks to $P \le \min(N_y, N_z)$, pencils to
+$P \le n^2$ for an $n^3$ cube.
 
-As an aside, don't talk about "the complexity of the algorithm.'' It's incorrect,
-problems have a complexity, not algorithms.
+\mypar{Transposes}
+A transpose redistributes the tensor from one layout to another. Every rank intersects its box with
+the boxes of the other layout and exchanges the overlapping parts, which is an all-to-all exchange
+among the ranks whose boxes overlap. Let $V = 16N/P$ bytes be one rank's share. A transpose within a
+group of $g$ ranks keeps $V/g$ on the rank, sends $(1-1/g)V$ and takes $g-1$ messages of $V/g$
+each. The implementations differ in how they pack the boxes into contiguous messages and in which MPI
+calls they use. Section~\ref{sec:yourmethod} describes those used in this work.
 
+\mypar{Slab and pencil FFTs}
+A slab FFT computes 2D FFTs in $x$ and $y$ on z-slabs, transposes to y-slabs among all $P$ ranks, and
+computes the FFTs in $z$. A pencil FFT computes the FFTs in $x$ on x-pencils, transposes to y-pencils,
+computes in $y$, transposes to z-pencils and computes in $z$~\cite{Pekurovsky:12,Li:10}. With the grid
+$p_r \times p_c$, the first transpose runs among the $p_r$ ranks that share a range of $z$, the second
+among the $p_c$ ranks that share a range of $x$. Both FFTs end in a transposed layout (y-slabs or
+z-pencils) rather than transposing back. The backward FFT runs the same steps in reverse and starts
+from that layout, as in the libraries~\cite{Ayala:20,Li:10}.
+
+The two decompositions trade data volume against the number of partners. Per rank, a slab FFT sends
+$(1-1/P)V$ in $P-1$ messages. A pencil FFT sends $(1-1/p_r)V + (1-1/p_c)V$ in $(p_r-1)+(p_c-1)$ larger
+messages. Table~\ref{tab:transposes} lists both for $P = 16$. A $1 \times P$ pencil grid moves the same
+data as a slab FFT: its x- and y-pencils are both z-slabs, so the first transpose stays on the rank.
+The computation is the same in all decompositions, $5N\log_2 N/P$ operations per rank. Only the local
+access patterns differ: the stride of the lines, and whether each FFT is 1D or 2D.
+
+\begin{table}[t]
+  \centering
+  \caption{Data each rank sends to other ranks, as a fraction of its share $V$, and the number of
+    partners, in one distributed 3D FFT at $P = 16$.}\label{tab:transposes}
+  \begin{tabular}{lccc}
+    \hline
+    decomposition & transposes & data sent & partners \\
+    \hline
+    slab ($1 \times 16$)         & 1 & $0.94\,V$ & 15 \\
+    pencil $1 \times 16$         & 2 & $0.94\,V$ & 15 \\
+    pencil $2 \times 8$, $8 \times 2$ & 2 & $1.38\,V$ & 8 \\
+    pencil $4 \times 4$          & 2 & $1.50\,V$ & 6 \\
+    \hline
+  \end{tabular}
+\end{table}
+
+\mypar{Data on one rank}
+Applications often hold the tensor on one rank: it was read from a file or produced by a serial part of
+the code, and the result is needed there again. A distributed FFT must then first send $(1-1/P)$ of
+the tensor out from that rank and collect the same amount at the end. Both steps go through the memory
+of a single rank, so their cost does not fall with $P$. The rank can send its data directly in the
+layout the FFT starts in, or send contiguous z-slabs, which need no packing, and leave the reordering to
+an ordinary transpose. The alternative is a multithreaded FFT on that rank alone. Distributing pays off
+only once the time saved in the FFT is larger than the two extra steps.
 
 \section{Your Proposed Method}\label{sec:yourmethod}
 
