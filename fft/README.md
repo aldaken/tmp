@@ -8,6 +8,7 @@ check, timing protocol and CSV format ([fft_bench.c](fft_bench.c), [common.h](..
 | `heffte_fft` | heFFTe 2.4.1, MKL backend | `--decomp pencil` (grid `--pr x --pc`), `slab` | `--algo alltoall\|alltoallv\|p2p\|p2p_plined`, `--pencils 0\|1`, `--reorder 0\|1` |
 | `decomp_fft` | 2DECOMP&FFT 2.2.0, MKL backend | `--decomp pencil` (`p_row = --pr`, `p_col = --pc`), `slab` | – |
 | `cdft_fft` | oneMKL Cluster FFT | slab only | `--transpose 1\|0` |
+| `mkl_fft` | oneMKL, **one rank** (T5 baseline) | none: the whole array | `--threads T` (OpenMP, default 1) |
 
 Layouts as in T9: **pencil** = x-pencils in, z-pencils out on `pr x pc`; **slab** = z-slabs in, y-slabs out (one global
 transpose; `cdft_fft --transpose 0` returns z-slabs instead, with a second transpose). Without `--pr/--pc` the grid is
@@ -41,3 +42,19 @@ The other options are common.h's: `-N` or `--Nx --Ny --Nz`, `--iters` (100), `--
 - MKL's Cluster FFT overwrites its input: that input set is restored after each run, outside the timing.
 - Memory: 512^3 with 6 buffer sets is about 26 GiB of buffers over all ranks, plus the library's own workspace.
   If a node runs out, lower `--rot-k`.
+
+## Single-rank baseline (T5)
+
+`fft/mkl_fft` runs the whole FFT on one rank with threaded oneMKL (case `fft_serial_fwd/_bwd`, method
+`mkl-<T>t`). It is the reference for every speedup. `jobs/run_list.sbatch` gives a run with `--threads T`
+T cores (`--map-by slot:PE=T`) and pins one OpenMP thread per core (`OMP_PLACES=cores`,
+`OMP_PROC_BIND=close`); started by hand, do the same, or the threads share one core.
+
+```bash
+DRY=1 jobs/t5_submit.sh                  # runs and estimated GPU-hours
+jobs/t5_submit.sh                        # job 1: everything, 16 threads and 1 thread
+ONE_THREAD_MAX=256 jobs/t5_submit.sh     # jobs 2 and 3: 1 thread only up to N=256
+```
+
+Protocol: 20 + 100 runs up to N=256; 3 + 20 from N=512 (and the T9 shapes); 1 + 10 for N=1024; always
+5 groups (`--group-size`). Results in `Results/T5.csv`.
