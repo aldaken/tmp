@@ -20,7 +20,7 @@ The log `install-<jobid>.log` must end with `check passed`.
 
 ```bash
 source tools/env.sh          # in every new shell, before make
-make -C redistribution
+make -C Source
 ```
 
 `jobs/run_list.sbatch` sources `env.sh` itself. Your own job scripts must too.

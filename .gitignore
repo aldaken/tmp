@@ -9,12 +9,12 @@
 *.pdf
 
 # keep the vector image(s) for the report
-!report/dft-performance.pdf
+!Report/dft-performance.pdf
 # Benchmark outputs and results
 *.csv
 # ...but keep the measured results of the plan rows
-!results/*.csv
-!results/raw/*.csv
+!Results/*.csv
+!Results/raw/*.csv
 plots/
 **/plots/
 *.png
@@ -25,8 +25,8 @@ plots/
 *.a
 *.exe
 *.out
-vatsal/bin/
-vatsal/results/logs/
+Personal/vatsal/bin/
+Personal/vatsal/results/logs/
 
 # Python cache and environments
 __pycache__/
@@ -43,35 +43,35 @@ Thumbs.db
 .ccls-cache
 
 # Leo's benchmark
-leo/redist
-leo/redist_gpu
-redistribution/redist
-redistribution/test_redist
-results/logs/
+Personal/leo/redist
+Personal/leo/redist_gpu
+Source/redist
+Source/test_redist
+Results/logs/
 
 # djordje
-djordje/*
-djordje/!**.h
-djordje/!**.c
-djordje/!Makefile
-djordje/!README.md
-djordje/!**.py
+Personal/djordje/*
+Personal/djordje/!**.h
+Personal/djordje/!**.c
+Personal/djordje/!Makefile
+Personal/djordje/!README.md
+Personal/djordje/!**.py
 
 # Leo's outdated datasets (unpinned, compact, scatter)
-!leo/old_results/*/*.csv
-!leo/old_results/*/raw/*.csv
+!Personal/leo/old_results/*/*.csv
+!Personal/leo/old_results/*/raw/*.csv
 
 
 # Keep only Saksham's selected benchmark results
-!saksham/cluster_results/
-!saksham/cluster_results/2decomp/
-!saksham/cluster_results/2decomp/**
-!saksham/cluster_results/costa/
-!saksham/cluster_results/costa/**
-!saksham/plots/
+!Personal/saksham/cluster_results/
+!Personal/saksham/cluster_results/2decomp/
+!Personal/saksham/cluster_results/2decomp/**
+!Personal/saksham/cluster_results/costa/
+!Personal/saksham/cluster_results/costa/**
+!Personal/saksham/plots/
 
 # Exclude archived results and plots
-saksham/cluster_results/archive/
+Personal/saksham/cluster_results/archive/
 
 # fft/ drivers (compiled)
 fft/heffte_fft

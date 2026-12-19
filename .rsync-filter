@@ -2,12 +2,12 @@
 # - compiled programs: they are built on the cluster (`make`), not copied.
 # - results: they are written on the cluster; copying your older files there would overwrite newer ones.
 # Add your own compiled programs below.
-- /results/
-- /leo/redist
-- /leo/redist_gpu
-- /redistribution/redist
-- /redistribution/test_redist
-- /redistribution/libredist.a
+- /Results/
+- /Personal/leo/redist
+- /Personal/leo/redist_gpu
+- /Source/redist
+- /Source/test_redist
+- /Source/libredist.a
 - /fft/heffte_fft
 - /fft/decomp_fft
 - /fft/cdft_fft

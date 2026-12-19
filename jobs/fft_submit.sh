@@ -11,7 +11,7 @@
 #   ITERS=100 WARMUP=20 jobs/fft_submit.sh      runs per configuration (default 60 timed, 5 warm-up;
 #                                               common.h's protocol is 100 and 20)
 #   FULL=1 jobs/fft_submit.sh                   heFFTe: every combination of its options (see below)
-#   OUT=results/test jobs/fft_submit.sh         CSV folder (default results): <OUT>/T11.csv, <OUT>/raw/T11.csv
+#   OUT=Results/test jobs/fft_submit.sh         CSV folder (default Results): <OUT>/T11.csv, <OUT>/raw/T11.csv
 #   MAP_BY=compact jobs/fft_submit.sh           rank placement, as in jobs/submit.sh (default halves)
 #
 # Configurations for each shape and P:
@@ -35,7 +35,7 @@ PS=${PS:-16}
 ITERS=${ITERS:-60}
 WARMUP=${WARMUP:-5}
 FULL=${FULL:-0}
-OUT=${OUT:-results}
+OUT=${OUT:-Results}
 MAP_BY=${MAP_BY:-halves}; export MAP_BY
 PLACEMENT=${PLACEMENT:-1node-${MAP_BY}}
 PREFER=${PREFER:-1080ti}   # node type: see jobs/submit.sh
@@ -98,8 +98,8 @@ for shape in ${SHAPES}; do
     for b in heffte_fft decomp_fft cdft_fft; do
         [[ -x fft/${b} ]] || { echo "fft/${b} is not built: run make -C fft first" >&2; exit 1; }
     done
-    mkdir -p results/logs "${OUT}/raw"
-    list="results/logs/runs-fft-${shape}-$(date +%Y%m%d-%H%M%S).txt"
+    mkdir -p Results/logs "${OUT}/raw"
+    list="Results/logs/runs-fft-${shape}-$(date +%Y%m%d-%H%M%S).txt"
     printf '%s' "${runs}" > "${list}"
     echo "--- ${shape}: ${n} runs, estimated ${hours}, list in ${list}"
     sbatch --job-name="fft-${shape}" --account=dphpc_4gpu --gpus=4 --ntasks=16 --prefer="${PREFER}" \

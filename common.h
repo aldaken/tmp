@@ -224,8 +224,8 @@ static inline void finalize_timing(struct RunConfig *c,
         free(tmax[k]);
 }
 
-/* One CSV line, column-for-column identical to leo/redist.c's current output
- * so leo/plot.py reads every benchmark's CSV unchanged.  Rank 0 only. */
+/* One CSV line, column-for-column identical to Personal/leo/redist.c's current output
+ * so Personal/leo/plot.py reads every benchmark's CSV unchanged.  Rank 0 only. */
 static inline void emit_csv(const struct RunConfig *c,
                             const char *case_name, const char *method_name,
                             int P, long N,

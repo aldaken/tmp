@@ -7,7 +7,7 @@
 #   NS="64 128" jobs/submit.sh S07  only some sizes
 #   PS="2 8" jobs/submit.sh S07 S09  only some rank counts (to add P values to a finished sweep)
 #   PGRID="2,4" PS="8" jobs/submit.sh P01 P11 B01 X01   pencil grid override
-#   OUT=results/test jobs/submit.sh leo      write the CSV files to this folder (default: results)
+#   OUT=Results/test jobs/submit.sh leo      write the CSV files to this folder (default: results)
 #   MAP_BY=compact jobs/submit.sh leo   rank placement: halves (default: first half of the ranks on socket 0,
 #       second half on socket 1), scatter (alternate) or compact (socket 0 first); the CSV placement
 #       column says which ("1node-halves", ...)
@@ -48,34 +48,34 @@ PGRID=${PGRID:-}
 GRID_ARGS=""
 [[ -z ${PGRID} ]] || GRID_ARGS="--pgrid ${PGRID}"
 
-# Block rows: redistribution/redist picks the grids itself. P=8: 2x2x2 blocks -> 4x2 x-pencils,
+# Block rows: Source/redist picks the grids itself. P=8: 2x2x2 blocks -> 4x2 x-pencils,
 # P=16: 2x2x4 blocks -> 4x4 x-pencils.
 REDIST_ARGS="-N {N} --id {ROW} --placement {PLACEMENT} --csv {CSV} --raw {RAW} ${GRID_ARGS}"
 ROWS="
 # row | P list | binary     | arguments
-S01   | 1,2,4,8,16 | redistribution/redist | --case slab_zy --method alltoallv ${REDIST_ARGS}
-S03   | 1,2,4,8,16 | redistribution/redist | --case slab_zy --method p2p ${REDIST_ARGS}
-S05   | 1,2,4,8,16 | redistribution/redist | --case slab_zy --method alltoallw ${REDIST_ARGS}
-S07   | 1,2,4,8,16 | redistribution/redist | --case slab_zx --method alltoallv ${REDIST_ARGS}
-S09   | 1,2,4,8,16 | redistribution/redist | --case slab_zx --method p2p ${REDIST_ARGS}
-S11   | 1,2,4,8,16 | redistribution/redist | --case slab_zx --method alltoallw ${REDIST_ARGS}
-P01   | 1,2,4,8,16 | redistribution/redist | --case pencil_xy --method alltoallv ${REDIST_ARGS}
-P03   | 1,2,4,8,16 | redistribution/redist | --case pencil_xy --method p2p ${REDIST_ARGS}
-P05   | 1,2,4,8,16 | redistribution/redist | --case pencil_xy --method alltoallw ${REDIST_ARGS}
-P11   | 1,2,4,8,16 | redistribution/redist | --case ypencil_zpencil --method alltoallv ${REDIST_ARGS}
-P13   | 1,2,4,8,16 | redistribution/redist | --case ypencil_zpencil --method p2p ${REDIST_ARGS}
-P15   | 1,2,4,8,16 | redistribution/redist | --case ypencil_zpencil --method alltoallw ${REDIST_ARGS}
-B01   | 1,2,4,8,16 | redistribution/redist | --case block_xpencil --method alltoallv ${REDIST_ARGS}
-B03   | 1,2,4,8,16 | redistribution/redist | --case block_xpencil --method p2p ${REDIST_ARGS}
-B05   | 1,2,4,8,16 | redistribution/redist | --case block_xpencil --method alltoallw ${REDIST_ARGS}
-B07   | 1,2,4,8,16 | redistribution/redist | --case block_zslab --method alltoallv ${REDIST_ARGS}
-B09   | 1,2,4,8,16 | redistribution/redist | --case block_zslab --method p2p ${REDIST_ARGS}
-B11   | 1,2,4,8,16 | redistribution/redist | --case block_zslab --method alltoallw ${REDIST_ARGS}
-X01   | 1,2,4,8,16 | redistribution/redist | --case slab_xpencil --method alltoallv ${REDIST_ARGS}
-X02   | 1,2,4,8,16 | redistribution/redist | --case slab_xpencil --method p2p ${REDIST_ARGS}
-X03   | 1,2,4,8,16 | redistribution/redist | --case slab_xpencil --method alltoallw ${REDIST_ARGS}
+S01   | 1,2,4,8,16 | Source/redist | --case slab_zy --method alltoallv ${REDIST_ARGS}
+S03   | 1,2,4,8,16 | Source/redist | --case slab_zy --method p2p ${REDIST_ARGS}
+S05   | 1,2,4,8,16 | Source/redist | --case slab_zy --method alltoallw ${REDIST_ARGS}
+S07   | 1,2,4,8,16 | Source/redist | --case slab_zx --method alltoallv ${REDIST_ARGS}
+S09   | 1,2,4,8,16 | Source/redist | --case slab_zx --method p2p ${REDIST_ARGS}
+S11   | 1,2,4,8,16 | Source/redist | --case slab_zx --method alltoallw ${REDIST_ARGS}
+P01   | 1,2,4,8,16 | Source/redist | --case pencil_xy --method alltoallv ${REDIST_ARGS}
+P03   | 1,2,4,8,16 | Source/redist | --case pencil_xy --method p2p ${REDIST_ARGS}
+P05   | 1,2,4,8,16 | Source/redist | --case pencil_xy --method alltoallw ${REDIST_ARGS}
+P11   | 1,2,4,8,16 | Source/redist | --case ypencil_zpencil --method alltoallv ${REDIST_ARGS}
+P13   | 1,2,4,8,16 | Source/redist | --case ypencil_zpencil --method p2p ${REDIST_ARGS}
+P15   | 1,2,4,8,16 | Source/redist | --case ypencil_zpencil --method alltoallw ${REDIST_ARGS}
+B01   | 1,2,4,8,16 | Source/redist | --case block_xpencil --method alltoallv ${REDIST_ARGS}
+B03   | 1,2,4,8,16 | Source/redist | --case block_xpencil --method p2p ${REDIST_ARGS}
+B05   | 1,2,4,8,16 | Source/redist | --case block_xpencil --method alltoallw ${REDIST_ARGS}
+B07   | 1,2,4,8,16 | Source/redist | --case block_zslab --method alltoallv ${REDIST_ARGS}
+B09   | 1,2,4,8,16 | Source/redist | --case block_zslab --method p2p ${REDIST_ARGS}
+B11   | 1,2,4,8,16 | Source/redist | --case block_zslab --method alltoallw ${REDIST_ARGS}
+X01   | 1,2,4,8,16 | Source/redist | --case slab_xpencil --method alltoallv ${REDIST_ARGS}
+X02   | 1,2,4,8,16 | Source/redist | --case slab_xpencil --method p2p ${REDIST_ARGS}
+X03   | 1,2,4,8,16 | Source/redist | --case slab_xpencil --method alltoallw ${REDIST_ARGS}
 # Example for another binary (uncomment and adapt):
-# S01 | 4,16   | vatsal/s01_slab_z_to_y | -N {N} -iter 50 -warmup 10 -check
+# S01 | 4,16   | Personal/vatsal/s01_slab_z_to_y | -N {N} -iter 50 -warmup 10 -check
 "
 
 # Rows of the plan that need several nodes.
@@ -139,8 +139,8 @@ submit() {   # tier, run list, sbatch options...
         printf '%s' "${runs}"
         return 0
     fi
-    mkdir -p results/logs "${OUT}/raw"
-    local list; list="results/logs/runs-${tier}-$(date +%Y%m%d-%H%M%S).txt"
+    mkdir -p Results/logs "${OUT}/raw"
+    local list; list="Results/logs/runs-${tier}-$(date +%Y%m%d-%H%M%S).txt"
     printf '%s' "${runs}" > "${list}"
     echo "--- ${tier}: ${n} runs, list in ${list}"
     sbatch --job-name="redist-${tier}" "$@" --export=ALL,RUNS="${list}",NRUNS="${n}" jobs/run_list.sbatch

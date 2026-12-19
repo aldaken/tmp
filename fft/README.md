@@ -20,9 +20,9 @@ The libraries come from `tools/install.sh` (see [tools/README.md](../tools/READM
 ```bash
 source tools/env.sh
 make -C fft
-mpirun -np 16 fft/heffte_fft --decomp pencil -N 512 --pr 4 --pc 4 --algo p2p --id T11 --csv results/T11.csv
-mpirun -np 16 fft/decomp_fft --decomp slab --Nx 2048 --Ny 256 --Nz 256 --csv results/T11.csv
-mpirun -np 16 fft/cdft_fft --Nx 1024 --Ny 1024 --Nz 128 --csv results/T11.csv
+mpirun -np 16 fft/heffte_fft --decomp pencil -N 512 --pr 4 --pc 4 --algo p2p --id T11 --csv Results/T11.csv
+mpirun -np 16 fft/decomp_fft --decomp slab --Nx 2048 --Ny 256 --Nz 256 --csv Results/T11.csv
+mpirun -np 16 fft/cdft_fft --Nx 1024 --Ny 1024 --Nz 128 --csv Results/T11.csv
 ```
 
 The other options are common.h's: `-N` or `--Nx --Ny --Nz`, `--iters` (100), `--warmup` (20), `--rot-k`, `--id`,
