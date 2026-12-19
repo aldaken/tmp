@@ -161,11 +161,14 @@ int fft_bench_run(struct RunConfig *c, const fft_driver *d, MPI_Comm comm) {
 
 /* Options shared by all drivers, on top of common.h's (-N, --Nx/--Ny/--Nz, --pr/--pc, --iters, ...). */
 void fft_bench_config(struct RunConfig *c, int argc, char **argv, int P) {
-    /* buffer rotation by the total size: the shapes 2048x256x256 and 1024x1024x128 have as many
-     * elements as 512^3 and get the same number of sets */
+    /* N = cube root of the number of elements, also when the shape is given with --Nx/--Ny/--Nz
+     * (otherwise the CSV's N column, the only size in the raw CSV, keeps common.h's default).
+     * The shapes 2048x256x256 and 1024x1024x128 have as many elements as 512^3: N = 512, and they
+     * get the same number of buffer sets */
+    c->N = lround(cbrt((double)c->Nx * c->Ny * c->Nz));
     int user_k = 0;
     for (int i = 1; i < argc; i++) user_k |= !strcmp(argv[i], "--rot-k");
-    if (!user_k) c->rot_k = buffer_rotation_k(lround(cbrt((double)c->Nx * c->Ny * c->Nz)), 16);
+    if (!user_k) c->rot_k = buffer_rotation_k(c->N, 16);
     if (c->pr <= 0 && c->pc <= 0) {   /* default grid: as square as possible, pr <= pc */
         int pr = (int)sqrt((double)P);
         while (P % pr) pr--;

@@ -35,7 +35,8 @@ The other options are common.h's: `-N` or `--Nx --Ny --Nz`, `--iters` (100), `--
 - Forward and backward are timed separately, each starting from a barrier; the time of a run is the maximum
   over the ranks. Buffer rotation as in common.h, by the total size (the three T9 shapes count as 512^3).
 - CSV: one row per direction, case `fft_<pencil|slab>_<fwd|bwd>`, method e.g. `heffte-p2p-pencils-reorder`,
-  `2decomp`, `mkl-cdft`; `from_grid`/`to_grid` give the layouts. Only `total_us` is measured (the libraries do not
+  `2decomp`, `mkl-cdft`; `from_grid`/`to_grid` give the layouts. `N` is the cube root of the number of elements
+  (512 for all three T9 shapes); the shape itself is in `Nx`, `Ny`, `Nz`. Only `total_us` is measured (the libraries do not
   expose their stages), so `pack_us`, `exchange_us` and `unpack_us` are 0 and the message counts are -1.
 - MKL's Cluster FFT overwrites its input: that input set is restored after each run, outside the timing.
 - Memory: 512^3 with 6 buffer sets is about 26 GiB of buffers over all ranks, plus the library's own workspace.
