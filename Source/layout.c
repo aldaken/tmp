@@ -1,4 +1,5 @@
 #include "redist_internal.h"
+#include "m4.h"
 
 #include <limits.h>
 #include <stdio.h>
@@ -94,13 +95,30 @@ static int parse_case_name(const char *name, redist_case *case_id)
     return -1;
 }
 
-static int parse_method_name(const char *name, redist_method *method)
+static int parse_method_name(const char *name, redist_method *method,
+                             int *m4_library, int *m4_algorithm)
 {
+    /* M4: heffte (alltoallv), heffte_alltoall, heffte_p2p, heffte_p2p_plined, costa, 2decomp */
+    static const char *heffte[] = {"heffte", "heffte_alltoall", "heffte_p2p", "heffte_p2p_plined"};
     if (!name) return -1;
+    *m4_library = 0;
+    *m4_algorithm = 0;
     if (strcmp(name, "alltoallv") == 0) *method = METHOD_ALLTOALLV;
     else if (strcmp(name, "p2p") == 0) *method = METHOD_P2P;
     else if (strcmp(name, "alltoallw") == 0) *method = METHOD_ALLTOALLW;
-    else return -1;
+    else if (strcmp(name, "costa") == 0) { *method = METHOD_LIBRARY; *m4_library = M4_COSTA; }
+    else if (strcmp(name, "2decomp") == 0) { *method = METHOD_LIBRARY; *m4_library = M4_2DECOMP; }
+    else {
+        for (int i = 0; i < 4; i++) {
+            if (strcmp(name, heffte[i]) == 0) {
+                *method = METHOD_LIBRARY;
+                *m4_library = M4_HEFFTE;
+                *m4_algorithm = i;
+                return 0;
+            }
+        }
+        return -1;
+    }
     return 0;
 }
 
@@ -253,7 +271,8 @@ int redist_configure_layout(redistribution_plan *plan, const char *case_name,
                             const int grid[3], const int pgrid[2])
 {
     int local_error = parse_case_name(case_name, &plan->case_id) != 0;
-    local_error |= parse_method_name(method_name, &plan->method) != 0;
+    local_error |= parse_method_name(method_name, &plan->method, &plan->m4_library,
+                                     &plan->m4_algorithm) != 0;
     if (redist_any_rank_failed(plan->base_comm, local_error)) return -1;
 
     memcpy(plan->dims, dims, sizeof(plan->dims));

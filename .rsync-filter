@@ -8,6 +8,8 @@
 - /Source/redist
 - /Source/test_redist
 - /Source/libredist.a
+- /Source/*.o
+- /Source/*.mod
 - /fft/heffte_fft
 - /fft/decomp_fft
 - /fft/cdft_fft

@@ -15,7 +15,10 @@ typedef enum {
     CASE_SLAB_XPENCIL
 } redist_case;
 
-typedef enum { METHOD_ALLTOALLV, METHOD_P2P, METHOD_ALLTOALLW } redist_method;
+typedef enum {
+    METHOD_ALLTOALLV, METHOD_P2P, METHOD_ALLTOALLW,
+    METHOD_LIBRARY   /* M4: heFFTe, COSTA or 2DECOMP (m4.h); which one is m4_library */
+} redist_method;
 
 struct redistribution_plan {
     MPI_Comm base_comm;
@@ -26,6 +29,8 @@ struct redistribution_plan {
     long dims[3];
     redist_case case_id;
     redist_method method;
+    int m4_library, m4_algorithm;   /* M4 only: M4_HEFFTE/COSTA/2DECOMP, heFFTe's algorithm */
+    void *m4;                       /* M4 only: the library's plan */
     int grid[3];
     int pgrid[2];
     int rotation_sets;
