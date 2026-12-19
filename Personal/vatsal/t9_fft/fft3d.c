@@ -52,9 +52,11 @@ static void dfti(MKL_LONG status, const char *what)
 
 enum { FFT_X, FFT_Y, FFT_Z, FFT_XY };
 enum { B_IN, B_OUT, B_W1, B_W2, NBUF };
-/* Columns of the stages CSV. A slab FFT leaves tr2 and fft3 empty, a native one io_in and io_out. */
-enum { C_IO_IN, C_FFT1, C_TR1, C_FFT2, C_TR2, C_FFT3, C_IO_OUT, NCOLS };
-static const char *col_names[NCOLS] = {"io_in", "fft1", "tr1", "fft2", "tr2", "fft3", "io_out"};
+/* Columns of the stages CSV: up to two input stages (block or root -> first FFT layout), the FFT, up to
+ * two output stages. A slab FFT leaves tr2 and fft3 empty, a native one all io columns. */
+enum { C_IO_IN, C_IO_IN2, C_FFT1, C_TR1, C_FFT2, C_TR2, C_FFT3, C_IO_OUT, C_IO_OUT2, NCOLS };
+static const char *col_names[NCOLS] = {"io_in", "io_in2", "fft1", "tr1", "fft2", "tr2", "fft3", "io_out",
+                                       "io_out2"};
 
 typedef struct {
     int is_fft;
@@ -63,11 +65,12 @@ typedef struct {
     redistribution_plan *plan;    /* transpose */
     int axes;                     /* FFT: FFT_X ... */
     redistribution_box box;       /* FFT: the local box it works on */
+    long out_elems;               /* elements of the box it ends in */
     DFTI_DESCRIPTOR_HANDLE h;
     int src, dst;                 /* B_IN ... */
 } stage;
 
-#define MAX_STAGES 8
+#define MAX_STAGES 10
 typedef struct {
     int forward, n;
     stage st[MAX_STAGES];
@@ -120,7 +123,6 @@ static int pipeline_finish(pipeline *p)
 {
     int bad = 0;
     redistribution_box cur = p->in_box;
-    p->max_elems = box_count(cur);
     for (int i = 0; i < p->n; i++) {
         stage *s = &p->st[i];
         if (s->is_fft) {
@@ -131,7 +133,7 @@ static int pipeline_finish(pipeline *p)
             bad |= !box_equal(from, cur);
             cur = to;
         }
-        if (box_count(cur) > p->max_elems) p->max_elems = box_count(cur);
+        s->out_elems = box_count(cur);
     }
     p->out_box = cur;
 
@@ -142,6 +144,12 @@ static int pipeline_finish(pipeline *p)
         p->st[i - 1].dst = s->src;
     }
     p->st[0].src = B_IN;
+    /* work buffers: as large as the largest box written to them (with --io root, rank 0's input and
+     * output hold the whole tensor, but the work buffers only its part) */
+    p->max_elems = 0;
+    for (int i = 0; i < p->n; i++)
+        if ((p->st[i].dst == B_W1 || p->st[i].dst == B_W2) && p->st[i].out_elems > p->max_elems)
+            p->max_elems = p->st[i].out_elems;
     for (int i = 0; i < p->n; i++)
         if (p->st[i].is_fft) p->st[i].h = make_fft(p->st[i].axes, p->st[i].box, p->st[i].src == p->st[i].dst);
     return bad;
@@ -177,7 +185,9 @@ static void pipeline_run(const pipeline *p, elem_t *buf[NBUF], double sec[MAX_ST
         sec[i] = MPI_Wtime() - t0;
     }
 #ifdef T9_BREAK   /* test build (make fft3d_broken): one wrong value, the checks must catch it */
-    if (p->forward && p->out_box.x0 == 0 && p->out_box.y0 == 0 && p->out_box.z0 == 0) buf[B_OUT][0] += 1.0;
+    if (p->forward && box_count(p->out_box) > 0 && p->out_box.x0 == 0 && p->out_box.y0 == 0 &&
+        p->out_box.z0 == 0)
+        buf[B_OUT][0] += 1.0;
 #endif
 }
 
@@ -280,8 +290,9 @@ static int ref_io(const char *path, int write, const long d[3], redistribution_b
     int sizes[3] = {(int)d[2], (int)d[1], (int)d[0]};
     int sub[3] = {(int)(b.z1 - b.z0), (int)(b.y1 - b.y0), (int)(b.x1 - b.x0)};
     int start[3] = {(int)b.z0, (int)b.y0, (int)b.x0};
-    MPI_Datatype ft;
-    MPI_Type_create_subarray(3, sizes, sub, start, MPI_ORDER_C, MPI_C_DOUBLE_COMPLEX, &ft);
+    MPI_Datatype ft;   /* an empty box (ranks other than 0 with --io root) reads and writes nothing */
+    if (box_count(b) > 0) MPI_Type_create_subarray(3, sizes, sub, start, MPI_ORDER_C, MPI_C_DOUBLE_COMPLEX, &ft);
+    else MPI_Type_contiguous(1, MPI_C_DOUBLE_COMPLEX, &ft);
     MPI_Type_commit(&ft);
     MPI_File_set_view(fh, 0, MPI_C_DOUBLE_COMPLEX, ft, "native", MPI_INFO_NULL);
     const long n = box_count(b), piece = 1L << 24;
@@ -374,11 +385,31 @@ static void free_sets(elem_t **b, int sets)
 
 /* ----------------------------------------------------------------- main */
 
+enum { IO_NATIVE, IO_BLOCK, IO_ROOT, IO_ROOT_SLAB };
+
+/* METHOD_* of a method name, -1 if it is not M1-M3 */
+static int method_id(const char *name)
+{
+    return !strcmp(name, "alltoallv") ? METHOD_ALLTOALLV : !strcmp(name, "p2p") ? METHOD_P2P
+         : !strcmp(name, "alltoallw") ? METHOD_ALLTOALLW : -1;
+}
+
+static const char *swap_in_out(const char *name)
+{
+    static const char *pairs[][2] = {{"block_in", "block_out"}, {"root_in", "root_out"}, {"slab_in", "slab_out"}};
+    for (int i = 0; i < 3; i++) {
+        if (!strcmp(name, pairs[i][0])) return pairs[i][1];
+        if (!strcmp(name, pairs[i][1])) return pairs[i][0];
+    }
+    return name;
+}
+
 static void usage(void)
 {
     fprintf(stderr,
             "usage: fft3d --decomp slab|pencil --method alltoallv|p2p|alltoallw [--pr a --pc b]\n"
-            "             [--io native|block] [--grid gx,gy,gz] -N n | --Nx a --Ny b --Nz c\n"
+            "             [--io native|block|root|root-slab] [--io-method m] [--grid gx,gy,gz]\n"
+            "             -N n | --Nx a --Ny b --Nz c\n"
             "             [--stages FILE] [--ref DIR [--write-ref] [--ref-only]] [common.h options]\n");
 }
 
@@ -389,12 +420,14 @@ int main(int argc, char **argv)
     MPI_Comm_rank(MPI_COMM_WORLD, &rank);
     MPI_Comm_size(MPI_COMM_WORLD, &P);
     struct RunConfig config = parse_input(argc, argv);
-    const char *decomp = "pencil", *method = "alltoallv", *io = "native", *stages_file = NULL, *ref_dir = NULL;
+    const char *decomp = "pencil", *method = "alltoallv", *io = "native", *io_method = NULL;
+    const char *stages_file = NULL, *ref_dir = NULL;
     int grid[3] = {0, 0, 0}, write_ref = 0, ref_only = 0, bad_opt = 0;
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--decomp") && i + 1 < argc) decomp = argv[++i];
         else if (!strcmp(argv[i], "--method") && i + 1 < argc) method = argv[++i];
         else if (!strcmp(argv[i], "--io") && i + 1 < argc) io = argv[++i];
+        else if (!strcmp(argv[i], "--io-method") && i + 1 < argc) io_method = argv[++i];
         else if (!strcmp(argv[i], "--grid") && i + 1 < argc)
             bad_opt |= sscanf(argv[++i], "%d,%d,%d", &grid[0], &grid[1], &grid[2]) != 3;
         else if (!strcmp(argv[i], "--stages") && i + 1 < argc) stages_file = argv[++i];
@@ -402,9 +435,13 @@ int main(int argc, char **argv)
         else if (!strcmp(argv[i], "--write-ref")) write_ref = 1;
         else if (!strcmp(argv[i], "--ref-only")) ref_only = 1;
     }
-    const int pencil = !strcmp(decomp, "pencil"), block = !strcmp(io, "block");
+    const int pencil = !strcmp(decomp, "pencil");
+    const int io_mode = !strcmp(io, "native") ? IO_NATIVE : !strcmp(io, "block") ? IO_BLOCK
+                      : !strcmp(io, "root") ? IO_ROOT : !strcmp(io, "root-slab") ? IO_ROOT_SLAB : -1;
+    const int block = io_mode == IO_BLOCK;
+    if (!io_method) io_method = method;
     bad_opt |= !pencil && strcmp(decomp, "slab");
-    bad_opt |= !block && strcmp(io, "native");
+    bad_opt |= io_mode < 0 || method_id(method) < 0 || method_id(io_method) < 0;
     bad_opt |= (write_ref || ref_only) && !ref_dir;
     bad_opt |= write_ref && P != 1;
     const long dims[3] = {config.Nx, config.Ny, config.Nz};
@@ -434,47 +471,109 @@ int main(int argc, char **argv)
     const int sets = config.rot_k, iters = config.iterations;
     const int pgrid[2] = {config.pr, config.pc};
 
-    /* ---- transposes */
-    redistribution_plan *tA = NULL, *tB = NULL, *bin = NULL, *bout = NULL;
-    redistribution_plan *rA = NULL, *rB = NULL, *rbin = NULL, *rbout = NULL;
+    /* ---- the FFT's own transposes (--method) */
+    redistribution_plan *plans[16];   /* every plan, in the order of creation; destroyed in reverse */
+    int nplans = 0;
+#define KEEP(p) (plans[nplans++] = (p))
+    redistribution_plan *tA = NULL, *tB = NULL;
     int bad;
     if (pencil) {
         bad = redistribution_plan_create(MPI_COMM_WORLD, "pencil_xy", method, dims, NULL, pgrid, sets, &tA);
         bad |= redistribution_plan_create(MPI_COMM_WORLD, "ypencil_zpencil", method, dims, NULL, pgrid, sets, &tB);
-        if (block)
-            bad |= redistribution_plan_create(MPI_COMM_WORLD, "block_xpencil", method, dims, grid, pgrid, sets, &bin);
     } else {
         bad = redistribution_plan_create(MPI_COMM_WORLD, "slab_zy", method, dims, NULL, NULL, sets, &tA);
-        if (block)
-            bad |= redistribution_plan_create(MPI_COMM_WORLD, "block_zslab", method, dims, grid, NULL, sets, &bin);
     }
-    if (redist_any_rank_failed(MPI_COMM_WORLD, bad != 0) || tA->method == METHOD_LIBRARY) {
+    if (redist_any_rank_failed(MPI_COMM_WORLD, bad != 0)) {
         if (rank == 0)
-            fprintf(stderr, "cannot create the transposes: unknown method (M1-M3 only), or %ldx%ldx%ld cannot be "
-                            "cut on the grid %dx%d (block grid %d,%d,%d)\n",
-                    dims[0], dims[1], dims[2], pgrid[0], pgrid[1], grid[0], grid[1], grid[2]);
+            fprintf(stderr, "cannot create the transposes: %ldx%ldx%ld cannot be cut on the grid %dx%d\n",
+                    dims[0], dims[1], dims[2], pgrid[0], pgrid[1]);
         MPI_Abort(MPI_COMM_WORLD, 1);
     }
-    if (block) redistribution_plan_get_grids(bin, grid, NULL);
+    KEEP(tA);
+    if (pencil) KEEP(tB);
     const redistribution_plan *last = pencil ? tB : tA;
-    if (block)
-        bout = box_plan_create(MPI_COMM_WORLD, MPI_COMM_WORLD, tA->method, dims, last->destination_boxes,
-                               bin->source_boxes, sets);
-    rA = reverse_plan_create(tA, sets);
-    if (pencil) rB = reverse_plan_create(tB, sets);
-    if (block) {
-        rbin = reverse_plan_create(bin, sets);
-        rbout = bout ? reverse_plan_create(bout, sets) : NULL;
+
+    /* ---- input and output stages (--io-method): pre[] before the FFT, post[] after it.
+     *   block      block -> first layout              | last layout -> block
+     *   root       root -> first layout               | last layout -> root
+     *   root-slab  root -> z-slabs [-> x-pencils]     | last layout -> z-slabs -> root
+     * root: rank 0 holds the whole tensor, every other rank an empty box. The backward FFT uses the
+     * same stages reversed. */
+    const redist_method iom = (redist_method)method_id(io_method);
+    redistribution_plan *pre[2] = {NULL, NULL}, *post[2] = {NULL, NULL};
+    const char *pre_name[2] = {NULL, NULL}, *post_name[2] = {NULL, NULL};
+    int npre = 0, npost = 0;
+    redistribution_box *root_boxes = calloc((size_t)P, sizeof(*root_boxes));   /* empty boxes */
+    root_boxes[0] = (redistribution_box){0, dims[0], 0, dims[1], 0, dims[2]};
+    bad = 0;
+    if (io_mode == IO_BLOCK) {
+        redistribution_plan *bin = NULL;
+        bad = redistribution_plan_create(MPI_COMM_WORLD, pencil ? "block_xpencil" : "block_zslab", io_method, dims,
+                                         grid, pencil ? pgrid : NULL, sets, &bin) != 0;
+        if (!bad) {
+            KEEP(bin);
+            redistribution_plan_get_grids(bin, grid, NULL);
+            pre[npre] = bin; pre_name[npre++] = "block_in";
+            post[npost] = KEEP(box_plan_create(MPI_COMM_WORLD, MPI_COMM_WORLD, iom, dims, last->destination_boxes,
+                                               bin->source_boxes, sets));
+            post_name[npost++] = "block_out";
+        }
+    } else if (io_mode == IO_ROOT) {
+        pre[npre] = KEEP(box_plan_create(MPI_COMM_WORLD, MPI_COMM_WORLD, iom, dims, root_boxes, tA->source_boxes,
+                                         sets));
+        pre_name[npre++] = "root_in";
+        post[npost] = KEEP(box_plan_create(MPI_COMM_WORLD, MPI_COMM_WORLD, iom, dims, last->destination_boxes,
+                                           root_boxes, sets));
+        post_name[npost++] = "root_out";
+    } else if (io_mode == IO_ROOT_SLAB) {
+        const redistribution_box *zslabs = tA->source_boxes;   /* slab FFT: it starts in z-slabs */
+        redistribution_plan *sx = NULL;
+        if (pencil) {
+            bad = redistribution_plan_create(MPI_COMM_WORLD, "slab_xpencil", io_method, dims, NULL, pgrid, sets,
+                                             &sx) != 0;
+            if (!bad) {
+                KEEP(sx);
+                zslabs = sx->source_boxes;
+            }
+        }
+        if (!bad) {
+            pre[npre] = KEEP(box_plan_create(MPI_COMM_WORLD, MPI_COMM_WORLD, iom, dims, root_boxes, zslabs, sets));
+            pre_name[npre++] = "root_in";
+            if (pencil) { pre[npre] = sx; pre_name[npre++] = "slab_in"; }
+            post[npost] = KEEP(box_plan_create(MPI_COMM_WORLD, MPI_COMM_WORLD, iom, dims, last->destination_boxes,
+                                               zslabs, sets));
+            post_name[npost++] = "slab_out";
+            post[npost] = KEEP(box_plan_create(MPI_COMM_WORLD, MPI_COMM_WORLD, iom, dims, zslabs, root_boxes, sets));
+            post_name[npost++] = "root_out";
+        }
     }
-    bad = !rA || (pencil && !rB) || (block && (!bout || !rbin || !rbout));
+    for (int k = 0; k < npost; k++) bad |= post[k] == NULL;
+    for (int k = 0; k < npre; k++) bad |= pre[k] == NULL;
     if (redist_any_rank_failed(MPI_COMM_WORLD, bad)) {
-        if (rank == 0) fprintf(stderr, "cannot create the reverse or block-output transposes\n");
+        if (rank == 0)
+            fprintf(stderr, "cannot create the input/output transposes for --io %s (block grid %d,%d,%d)\n", io,
+                    grid[0], grid[1], grid[2]);
+        MPI_Abort(MPI_COMM_WORLD, 1);
+    }
+    free(root_boxes);
+
+    /* ---- reverse transposes for the backward FFT */
+    redistribution_plan *rA = KEEP(reverse_plan_create(tA, sets));
+    redistribution_plan *rB = pencil ? KEEP(reverse_plan_create(tB, sets)) : NULL;
+    redistribution_plan *rpre[2] = {NULL, NULL}, *rpost[2] = {NULL, NULL};
+    for (int k = 0; k < npre; k++) rpre[k] = KEEP(reverse_plan_create(pre[k], sets));
+    for (int k = 0; k < npost; k++) rpost[k] = KEEP(reverse_plan_create(post[k], sets));
+    bad = !rA || (pencil && !rB);
+    for (int k = 0; k < npre; k++) bad |= rpre[k] == NULL;
+    for (int k = 0; k < npost; k++) bad |= rpost[k] == NULL;
+    if (redist_any_rank_failed(MPI_COMM_WORLD, bad)) {
+        if (rank == 0) fprintf(stderr, "cannot create the reverse transposes\n");
         MPI_Abort(MPI_COMM_WORLD, 1);
     }
 
     /* ---- the two pipelines */
     pipeline fw = {.forward = 1}, bw = {.forward = 0};
-    if (block) add_transpose(&fw, "block_in", C_IO_IN, bin);
+    for (int k = 0; k < npre; k++) add_transpose(&fw, pre_name[k], C_IO_IN + k, pre[k]);
     if (pencil) {
         add_fft(&fw, "fft_x", C_FFT1, FFT_X);
         add_transpose(&fw, "t_xy", C_TR1, tA);
@@ -486,9 +585,12 @@ int main(int argc, char **argv)
         add_transpose(&fw, "t_zy", C_TR1, tA);
         add_fft(&fw, "fft_z", C_FFT2, FFT_Z);
     }
-    if (block) add_transpose(&fw, "block_out", C_IO_OUT, bout);
+    for (int k = 0; k < npost; k++) add_transpose(&fw, post_name[k], C_IO_OUT + k, post[k]);
 
-    if (block) add_transpose(&bw, "block_in", C_IO_IN, rbout);
+    /* backward: the output stages reversed come first, the input stages reversed last; a reversed stage
+     * is named after its forward stage with _in and _out swapped (the reverse of root_out is root_in) */
+    for (int k = 0; k < npost; k++)
+        add_transpose(&bw, swap_in_out(post_name[npost - 1 - k]), C_IO_IN + k, rpost[npost - 1 - k]);
     if (pencil) {
         add_fft(&bw, "fft_z", C_FFT1, FFT_Z);
         add_transpose(&bw, "t_zy", C_TR1, rB);
@@ -500,9 +602,10 @@ int main(int argc, char **argv)
         add_transpose(&bw, "t_yz", C_TR1, rA);
         add_fft(&bw, "fft_xy", C_FFT2, FFT_XY);
     }
-    if (block) add_transpose(&bw, "block_out", C_IO_OUT, rbin);
+    for (int k = 0; k < npre; k++)
+        add_transpose(&bw, swap_in_out(pre_name[npre - 1 - k]), C_IO_OUT + k, rpre[npre - 1 - k]);
 
-    redistribution_plan_local_boxes(block ? bin : tA, &fw.in_box, NULL);
+    redistribution_plan_local_boxes(npre ? pre[0] : tA, &fw.in_box, NULL);
     bad = pipeline_finish(&fw);
     bw.in_box = fw.out_box;
     bad |= pipeline_finish(&bw);
@@ -603,8 +706,14 @@ int main(int argc, char **argv)
         /* ---- output */
         const int nodes = count_nodes(MPI_COMM_WORLD);
         char method_name[64], from[48], to[48];
-        snprintf(method_name, sizeof method_name, "ours-%s%s", method, block ? "-block" : "");
-        if (block) {
+        /* ours-<method>[-<io>][-io_<io-method>], e.g. ours-alltoallv, ours-p2p-root-slab-io_alltoallw */
+        const int own_io_method = io_mode != IO_NATIVE && strcmp(io_method, method);
+        snprintf(method_name, sizeof method_name, "ours-%s%s%s%s%s", method, io_mode == IO_NATIVE ? "" : "-",
+                 io_mode == IO_NATIVE ? "" : io, own_io_method ? "-io_" : "", own_io_method ? io_method : "");
+        if (io_mode == IO_ROOT || io_mode == IO_ROOT_SLAB) {
+            snprintf(from, sizeof from, "root");
+            snprintf(to, sizeof to, "root");
+        } else if (block) {
             snprintf(from, sizeof from, "block-%dx%dx%d", grid[0], grid[1], grid[2]);
             snprintf(to, sizeof to, "%s", from);
         } else if (pencil) {
@@ -675,14 +784,7 @@ int main(int argc, char **argv)
     free_sets(back, sets);
     free_sets(w1, sets);
     free_sets(w2, sets);
-    redistribution_plan_destroy(rbout);
-    redistribution_plan_destroy(rbin);
-    redistribution_plan_destroy(bout);
-    redistribution_plan_destroy(rB);
-    redistribution_plan_destroy(rA);
-    redistribution_plan_destroy(bin);
-    redistribution_plan_destroy(tB);
-    redistribution_plan_destroy(tA);
+    while (nplans > 0) redistribution_plan_destroy(plans[--nplans]);   /* borrowers first */
     MPI_Finalize();
     return correct ? 0 : 2;
 }

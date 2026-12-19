@@ -1,4 +1,4 @@
-# T9: our own distributed 3D FFT
+# T9 and T10: our own distributed 3D FFT, and the FFT of data that starts on one rank
 
 A complete 3D FFT, forward and backward, built from oneMKL's local FFTs (sequential, one thread per rank) and
 the transposes of the unified engine ([Source/](../../../Source/), methods M1-M3). Complex double, x fastest
@@ -9,7 +9,8 @@ in memory, then y, then z; both directions unscaled, as the library drivers in [
 | `fft3d.c` | the FFT: pipelines, checks, timing, CSV |
 | `boxplan.h` | transposes the engine has no case for, built from boxes: the reverse transposes and the block output |
 | `test.sh` | correctness matrix on small shapes (`make test`) |
-| `submit.sh` | the sweep: one or more Slurm jobs through `jobs/run_list.sbatch` |
+| `submit.sh` | the T9 sweep: one or more Slurm jobs through `jobs/run_list.sbatch` |
+| `t10_submit.sh` | the T10 sweep (data on rank 0) |
 
 ## The two decompositions
 
@@ -17,6 +18,16 @@ in memory, then y, then z; both directions unscaled, as the library drivers in [
 |---|---|---|
 | `slab` (1 × P) | xy-FFT on z-slabs → `slab_zy` → z-FFT on y-slabs | z-FFT → y-slabs to z-slabs → xy-FFT |
 | `pencil` (pr × pc) | x-FFT on x-pencils → `pencil_xy` → y-FFT → `ypencil_zpencil` → z-FFT on z-pencils | z-FFT → z to y → y-FFT → y to x → x-FFT |
+
+`--io` chooses where the input comes from and where the output goes; the stages it adds use
+`--io-method` (default: `--method`):
+
+| `--io` | before the FFT | after it |
+|---|---|---|
+| `native` | – | – |
+| `block` | blocks → first layout | last layout → blocks |
+| `root` (T10) | rank 0 → first layout | last layout → rank 0 |
+| `root-slab` (T10) | rank 0 → z-slabs [→ x-pencils, `slab_xpencil`] | last layout → z-slabs → rank 0 |
 
 With `--io block`, the input and the output are 3D blocks on the same grid (`--grid gx,gy,gz`, default as
 in Source/: 2×2×4 at P = 16). An extra transpose then comes first (`block_zslab` or `block_xpencil` from
@@ -36,7 +47,12 @@ z-pencils, the layouts of the library drivers of T11.
   z-slab is one batched 2D call. The first FFT reads the input and writes to a work buffer, so the input
   is kept; all others work in place.
 - **Buffers:** input, output, backward result and two work buffers, each in `--rot-k` sets (buffer
-  rotation as in common.h; 1 set for the T9 shapes).
+  rotation as in common.h; 1 set for the T9 shapes). A work buffer is as large as the largest box written
+  to it, so with `--io root` only rank 0's input, output and backward result hold the whole tensor.
+- **Rank 0's layout** (`root`): rank 0's box is the whole tensor, every other rank's box is empty. For the
+  engine this is just another pair of box lists, so M1-M3 distribute and collect with the same code as
+  every transpose: M1 packs on rank 0 and calls `MPI_Alltoallv` (only rank 0's counts are nonzero), M2
+  sends one message per rank, M3 one subarray datatype per rank. T8's shared-memory window is not here yet.
 
 ## Checks (before anything is timed)
 
@@ -51,10 +67,11 @@ z-pencils, the layouts of the library drivers of T11.
    direction: max |a − ref| / max |ref| and ‖a − ref‖₂ / ‖ref‖₂. Written to the stages CSV.
 
 `make test` runs `test.sh`. It covers two shapes (32×16×48 and 16×32×32), P = 1, 2, 4, 8, 16, every grid,
-alltoallv, p2p and alltoallw, and native and block input/output: 240 runs, ranks oversubscribed. Every run
+alltoallv, p2p and alltoallw, and all four `--io` modes; plus the root modes with a different
+`--io-method`: 488 runs, ranks oversubscribed. Every run
 must pass the plane-wave check, give two `correct=yes` rows and stay within 1e-12 of the P = 1 run. A
-build with one deliberately wrong output value (`fft3d_broken`) must be reported as wrong, both for slab
-and pencil.
+build with one deliberately wrong output value (`fft3d_broken`) must be reported as wrong (slab and
+pencil, native and root).
 
 ## Build and run
 
@@ -75,7 +92,8 @@ DRY=1 Personal/vatsal/t9_fft/submit.sh
 Personal/vatsal/t9_fft/submit.sh             # JOBS=3 for all three jobs at once
 ```
 
-Options: `--decomp slab|pencil`, `--method alltoallv|p2p|alltoallw`, `--pr`/`--pc`, `--io native|block`,
+Options: `--decomp slab|pencil`, `--method alltoallv|p2p|alltoallw`, `--pr`/`--pc`,
+`--io native|block|root|root-slab`, `--io-method alltoallv|p2p|alltoallw`,
 `--grid gx,gy,gz`, `--stages FILE`, `--ref DIR`, `--write-ref` (P = 1 only), `--ref-only` (checks and
 reference only, no timing), and common.h's (`-N`, `--Nx/--Ny/--Nz`, `--iters`, `--warmup`,
 `--group-size`, `--rot-k`, `--id`, `--csv`, `--raw`, `--placement`, `-v`).
@@ -95,14 +113,29 @@ The first job also writes the P = 1 references (`/scratch/users/$USER/t9_ref`, 2
 The sweep uses fewer runs than common.h's 100 + 20 and T11's 60 + 5, because of the budget: at P = 16
 only `dphpc_4gpu` gives a full node, and 1 h of job time costs 4 GPU-hours.
 
+## T10 sweep
+
+`t10_submit.sh` measures N = 16-512 (cubes) at P = 2, 4, 8 and 16:
+- **Decompositions:** slab and pencil (default grid).
+- **`--io` modes:** `root`, `root-slab`, and `native`, which gives the FFT alone for comparison.
+- **Methods:** M1 for the FFT; `IO_METHODS` (default alltoallv) for the distribution and collection.
+- **Runs:** 100 + 20 up to N = 256, 20 + 3 at N = 512 (T5's protocol).
+
+The comparison with the FFT on rank 0 alone comes from T5 (`Results/T5.csv`, 1 and 16 threads). The
+break-even N for each P and route is where `total_us` of `root` or `root-slab` drops below T5's time.
+`DRY=1` prints the runs and the cost; `NS`, `PS`, `IOS`, `IO_METHODS` narrow the sweep.
+
 ## Output
 
-- `Results/T9.csv`: common.h's format, two rows per configuration (`fft_slab_fwd/bwd`,
-  `fft_pencil_fwd/bwd`, as T11's library rows). `method` is `ours-<method>` or `ours-<method>-block`;
+- `Results/T9.csv` (T10: `T10.csv`): common.h's format, two rows per configuration (`fft_slab_fwd/bwd`,
+  `fft_pencil_fwd/bwd`, as T11's library rows). `method` is `ours-<method>[-<io>][-io_<io-method>]`, e.g.
+  `ours-alltoallv`, `ours-alltoallv-block`, `ours-alltoallv-root-slab-io_p2p`; `from_grid`/`to_grid` are
+  `root` for the root modes;
   `pr`/`pc` give the grid. pack, exchange and unpack are summed over all transposes of one direction, and
   `max_bytes_per_rank` counts the data that leaves each rank (the largest value over the ranks).
 - `Results/T9_stages.csv`: one row per configuration and direction. It gives the median over the runs of
-  the slowest rank's time for each stage: `io_in` (block → first layout), `fft1`, `tr1`, `fft2`, `tr2`,
-  `fft3` and `io_out`, with `stages` naming them in order. Stage medians need not add up to `total_us`.
+  the slowest rank's time for each stage: `io_in`, `io_in2` (the input stages), `fft1`, `tr1`, `fft2`,
+  `tr2`, `fft3`, then `io_out` and `io_out2`, with `stages` naming them in order (e.g.
+  `root_in;slab_in;fft_x;…;slab_out;root_out`). Stage medians need not add up to `total_us`.
   The last columns are the plane-wave error and the two errors against P = 1.
 - `Results/raw/T9.csv`: every timed run.

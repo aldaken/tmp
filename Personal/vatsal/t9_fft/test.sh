@@ -1,6 +1,8 @@
 #!/bin/bash
-# T9 correctness matrix on small shapes: slab and pencil, every grid pr x pc of P = 1, 2, 4, 8, 16, the
-# methods alltoallv, p2p, alltoallw, native and block input/output. For each run: the plane-wave check
+# T9/T10 correctness matrix on small shapes: slab and pencil, every grid pr x pc of P = 1, 2, 4, 8, 16, the
+# methods alltoallv, p2p, alltoallw, and the input/output modes native, block, root and root-slab (each
+# with the same method for its input/output transposes; plus a few runs with another --io-method). For
+# each run: the plane-wave check
 # passes (forward and round trip), both CSV rows say correct=yes, and the error against the P = 1 run of
 # the same decomposition is below 1e-12. Then a build with one wrong value (fft3d_broken) must fail.
 # Ranks are oversubscribed: run it inside a small job, or locally with a few cores.
@@ -10,6 +12,7 @@ cd "$(dirname "$0")"
 SHAPES=${SHAPES:-"32,16,48 16,32,32"}
 PS=${PS:-"1 2 4 8 16"}
 METHODS=${METHODS:-"alltoallv p2p alltoallw"}
+IOS=${IOS:-"native block root root-slab"}
 MPIRUN=${MPIRUN:-"mpirun --oversubscribe --mca btl_vader_single_copy_mechanism none"}
 TMP=$(mktemp -d "${TMPDIR:-/tmp}/t9test.XXXXXX")
 trap 'rm -rf "${TMP}"' EXIT
@@ -40,7 +43,7 @@ for shape in ${SHAPES}; do
         grids="1,${P}"
         for (( pr = 2; pr <= P; pr++ )); do (( P % pr == 0 )) && grids+=" ${pr},$(( P / pr ))"; done
         for m in ${METHODS}; do
-            for io in native block; do
+            for io in ${IOS}; do
                 ${MPIRUN} -np "${P}" ./fft3d --decomp slab --method "${m}" --io ${io} ${dims} ${common} > "${TMP}/out" 2>&1
                 check "${shape} P=${P} slab 1x${P} ${m} ${io}" "${TMP}/out" 2
                 for g in ${grids}; do
@@ -54,17 +57,28 @@ for shape in ${SHAPES}; do
     done
 done
 
-# A wrong result must be reported: correct=NO, no timing, exit code 2, error against P = 1 > 0.
+# --io-method other than --method, for the root modes (the T10 runs may use T8's best method there)
 shape=${SHAPES%% *}; IFS=, read -r nx ny nz <<< "${shape}"
-for d in slab pencil; do
-    ${MPIRUN} -np 4 ./fft3d_broken --decomp ${d} --Nx ${nx} --Ny ${ny} --Nz ${nz} ${common} > "${TMP}/out" 2>&1
+for P in 4 8; do
+    for io in root root-slab; do
+        for d in slab pencil; do
+            ${MPIRUN} -np "${P}" ./fft3d --decomp ${d} --method alltoallv --io ${io} --io-method alltoallw \
+                --Nx ${nx} --Ny ${ny} --Nz ${nz} ${common} > "${TMP}/out" 2>&1
+            check "${shape} P=${P} ${d} ${io} io-method alltoallw" "${TMP}/out" 2
+        done
+    done
+done
+
+# A wrong result must be reported: correct=NO, no timing, exit code 2, error against P = 1 > 0.
+for d in slab pencil; do for io in native root; do
+    ${MPIRUN} -np 4 ./fft3d_broken --decomp ${d} --io ${io} --Nx ${nx} --Ny ${ny} --Nz ${nz} ${common} > "${TMP}/out" 2>&1
     rc=$?
     if (( rc == 2 )) && grep -q 'WRONG' "${TMP}/out" && [[ $(grep -c ',NO,cpu,' "${TMP}/out") == 2 ]] \
         && ! grep -q 'forward max 0.00e+00' "${TMP}/out"; then
-        pass=$((pass + 1)); echo "ok    broken ${d} build is reported as wrong"
+        pass=$((pass + 1)); echo "ok    broken ${d} ${io} build is reported as wrong"
     else
-        fail=$((fail + 1)); echo "FAIL  broken ${d} build was not caught (exit ${rc})"; sed 's/^/      /' "${TMP}/out" | head -20
+        fail=$((fail + 1)); echo "FAIL  broken ${d} ${io} build was not caught (exit ${rc})"; sed 's/^/      /' "${TMP}/out" | head -20
     fi
-done
+done; done
 echo "${pass} passed, ${fail} failed"
 (( fail == 0 ))
