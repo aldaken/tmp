@@ -17,7 +17,7 @@ For a local MPI installation without oneAPI, use `DPHPC_COMPILER=gcc make -C Sou
 
 Run the local correctness matrix with `source tools/env.sh && make -C Source test` (or use `DPHPC_COMPILER=gcc` locally). It checks all seven cases with M1–M3 at P=1,2,4,8,16 and both 2×4/4×2 pencil grids at P=8.
 
-The executable uses the common CLI/timing/CSV implementation in `common.h`. Defaults are 20 warm-ups, 100 timed runs (5 groups of 20), and the configured automatic staging-buffer rotation. For local correctness smoke tests, shorter settings are available, for example `--warmup 1 --iters 2`. The result line reports `correct=yes` only if all output values match their expected global coordinates.
+The executable uses the common CLI/timing/CSV implementation in `common.h`. Defaults are 20 warm-ups, 100 timed runs (5 groups of 20), and buffer rotation: `--rot-k` sets (automatic by default, see `common.h`) of input and output tensors, and run i uses set i mod k, for every method; M1/M2 also rotate their staging buffers. The output of one run is checked before the timing; a wrong case is reported with `correct=NO` and not timed. For local correctness smoke tests, shorter settings are available, for example `--warmup 1 --iters 2`. The result line reports `correct=yes` only if all output values match their expected global coordinates.
 
 Common options include `-N n` for a cube, `--Nx n --Ny n --Nz n` for a rectangular tensor, `--grid gx,gy,gz` for block layouts, and `--pgrid a,b` for pencil layouts. Process-grid factors must multiply to the MPI rank count and divide the corresponding tensor dimensions. If omitted, near-square/near-cubic grids are selected where applicable.
 
