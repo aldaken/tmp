@@ -7,7 +7,7 @@
 #   NS="64 128" jobs/submit.sh S07  only some sizes
 #   PS="2 8" jobs/submit.sh S07 S09  only some rank counts (to add P values to a finished sweep)
 #   PGRID="2,4" PS="8" jobs/submit.sh P01 P11 B01 X01   pencil grid override
-#   OUT=Results/test jobs/submit.sh leo      write the CSV files to this folder (default: results)
+#   OUT=Results/test jobs/submit.sh leo      write the CSV files to this folder (default: Results)
 #   MAP_BY=compact jobs/submit.sh leo   rank placement: halves (default: first half of the ranks on socket 0,
 #       second half on socket 1), scatter (alternate) or compact (socket 0 first); the CSV placement
 #       column says which ("1node-halves", ...)
@@ -28,7 +28,7 @@ cd "$(dirname "$0")/.."
 
 NS=${NS:-"64 128 256 512"}
 PS=${PS:-}                 # e.g. PS="2 8": only these P values (those a row does not list are skipped)
-OUT=${OUT:-results}        # folder for <row>.csv and raw/<row>.csv
+OUT=${OUT:-Results}        # folder for <row>.csv and raw/<row>.csv
 MAP_BY=${MAP_BY:-halves}; export MAP_BY   # rank placement over the two sockets: halves, scatter, compact
 PLACEMENT=${PLACEMENT:-1node-${MAP_BY}}   # written into the CSV; follows MAP_BY (see run_list.sbatch)
 TIME_SMALL=${TIME_SMALL:-02:00:00}
