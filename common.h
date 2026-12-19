@@ -39,7 +39,7 @@ static inline int buffer_rotation_k(long N, long bytes_per_elem);
 
 // run option parsing
 static inline struct RunConfig parse_input(int argc, char **argv) {
-    struct RunConfig c = {256, 0, 0, 0, 100, 20, 5, 20, 0, 0, 1,
+    struct RunConfig c = {256, 0, 0, 0, 100, 20, 5, 20, 0, 0, 0,
                           true, false, false, "", NULL, NULL, "", "cpu", NULL,
                           {0.0, 0.0, 0.0, 0.0}};
     for (int i = 1; i < argc; i++) {
@@ -86,10 +86,10 @@ static inline struct RunConfig parse_input(int argc, char **argv) {
         c.Ny = c.N;
     if (c.Nz == 0)
         c.Nz = c.N;
+    /* --rot-k k: exactly k buffer sets (1 = no rotation); 0 or no option: automatic, from the
+     * number of elements (also when the shape is given with --Nx/--Ny/--Nz) */
     if (c.rot_k < 1)
-        c.rot_k = 1;
-    if (c.rot_k == 1)
-        c.rot_k = buffer_rotation_k(c.N, 16);
+        c.rot_k = buffer_rotation_k(lround(cbrt((double)c.Nx * c.Ny * c.Nz)), 16);
     c.group_size = 20;
     c.groups = c.iterations / c.group_size;
     if (c.groups < 1)
@@ -103,20 +103,17 @@ static inline struct RunConfig parse_input(int argc, char **argv) {
     return c;
 }
 
-/* Select k=6 for the 128-512 cube range, k=1 at 1024, and cold-cache
- * sets sized to at least 100 MiB for smaller cubes. */
+/* Number of buffer sets: enough that the sets together hold at least ROTATION_BYTES, 4 times the
+ * node's 2 x 25 MB of L3, so that no run finds data of the previous runs in the cache. A run touches
+ * about 4 tensors (input, output and, for M1/M2, send and receive buffers), so from N = 256 on
+ * (256 MiB per tensor) one set already exceeds the cache many times over: k = 1, no extra memory.
+ * N = 16: 3200 sets, 32: 400, 64: 50, 128: 7, >= 256: 1. */
+#define ROTATION_BYTES (200L * 1024L * 1024L)
 static inline int buffer_rotation_k(long N, long bytes_per_elem) {
-    if (N >= 128 && N <= 512)
-        return 6;
-    if (N >= 1024)
-        return 1;
-    if (N <= 0)
-        return 1;
     long footprint = N * N * N * bytes_per_elem;
-    if (footprint <= 0)
+    if (N <= 0 || footprint <= 0)
         return 1;
-    long hundred_mib = 100L * 1024L * 1024L;
-    long k = (hundred_mib + footprint - 1) / footprint;
+    long k = (ROTATION_BYTES + footprint - 1) / footprint;
     return k < 1 ? 1 : (int)k;
 }
 
