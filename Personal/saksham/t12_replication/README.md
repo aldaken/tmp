@@ -1,13 +1,16 @@
-# T12 replication, c = 2: redistribution part
+# T12 replication, c = 2
 
 Does it pay to keep **two copies** of the tensor, one per socket? The node has 2 sockets with 8 cores
 each, and data between them crosses the inter-socket link (about 10 GB/s per direction). With a
 copy on each socket, a transpose can stay inside one socket.
 
-This folder covers the redistribution part of T12 (`WORKPLAN.md`). The FFT part (slab FFT with
-redundant x-FFTs) needs Person D's pipeline (T9) and is not here yet.
+| File | Contents |
+|---|---|
+| `replicate.c`, `submit.sh` | redistribution part: single transposes |
+| `slab_fft.c`, `submit_fft.sh`, `analyze_fft.py` | FFT part: 3D slab FFT with redundant first-stage FFTs (end of this file) |
+| `replication.h` | shared by both: making the copies, the transpose that reads from them, the socket check |
 
-## What one run measures
+## Redistribution part: what one run measures
 
 `replicate` builds on the unified engine (`Source/redist.h`) and measures six things for the same
 case, method, N and P:
@@ -61,7 +64,7 @@ make -C Personal/saksham/t12_replication
 mpirun --map-by ppr:8:socket --bind-to core -np 16 \
     Personal/saksham/t12_replication/replicate --case slab_zx --method alltoallv -N 256
 
-# the sweep: look at the runs and the cost first, then submit (3 times for 3 jobs)
+# the sweep: look at the runs and the cost first, then submit
 DRY=1 Personal/saksham/t12_replication/submit.sh
 Personal/saksham/t12_replication/submit.sh
 ```
@@ -95,3 +98,60 @@ N = 1024 is not possible: the two copies plus the buffers need more than the nod
 `Results/T12.csv`, in the format of `common.h`, one row per operation. `P` is the total number of ranks.
 For the replicated rows `pr`/`pc` and the grids belong to one socket's copy (P/2 ranks), written
 as `2x<grid>`. In the `copy+...` rows the pack / exchange / unpack columns are the sums of both steps.
+
+## FFT part
+
+`slab_fft` does a complete forward 3D FFT (sequential oneMKL for the local FFTs) with one transpose, split in
+two ways:
+
+| `--split` | before the transpose | transpose | after it |
+|---|---|---|---|
+| `x_yz` | x-FFTs on z-slabs | `slab_zx` | y- and z-FFTs on x-slabs |
+| `xy_z` | x- and y-FFTs on z-slabs | `slab_zy` | z-FFTs on y-slabs (the layouts of the library drivers) |
+
+Each split runs in three versions with the same result, the normal slabs over all P ranks:
+
+- `partitioned`: the normal FFT.
+- `shared`: the input is already on both sockets. Each socket does **all** FFTs before the transpose on its own
+  copy, so they are done twice. The transpose stays on the socket, and the FFTs after it are done once.
+- `copy+shared`: the same, but starting from the partitioned input, so the copy is made first.
+
+### Results (P = 16, M1, 60 + 5 runs, one job: 17937, no repeats planned)
+
+Split `x_yz`, ms. Changes are against the normal version, which is the fastest normal one for these shapes:
+
+| Shape | normal | copy exists | copy made first |
+|---|---|---|---|
+| 512 x 512 x 512 | 695 | 701 (+1%) | 1240 (+78%) |
+| 2048 x 256 x 256 | 651 | 641 (-1%) | 1105 (+70%) |
+| 1024 x 1024 x 128 | 587 | 619 (+5%) | 1093 (+86%) |
+
+Where the time goes at 512 x 512 x 512 (ms; stages are medians of the slowest rank and need not add up):
+
+| Split | Version | copy | FFTs before | transpose | FFTs after | total |
+|---|---|---|---|---|---|---|
+| `x_yz` | normal | | 107 | 313 | 276 | 695 |
+| `x_yz` | copy exists | | 215 | 213 | 276 | 701 |
+| `x_yz` | copy made first | 533 | 232 | 255 | 276 | 1240 |
+| `xy_z` | normal | | 214 | 273 | 235 | 719 |
+| `xy_z` | copy exists | | 433 | 197 | 234 | 859 |
+| `xy_z` | copy made first | 492 | 450 | 227 | 236 | 1342 |
+
+- Replication saves time in the transpose, but the doubled FFTs cost as much (`x_yz`) or more (`xy_z`). The
+  break-even needs the doubled stage to be shorter than the saving in the transpose.
+- For 128^3 and 256^3 the fastest replicated version is 13% and 10% slower than the fastest normal one.
+- Backward was not measured: it would have to end in two copies again, which adds work.
+- Only P = 16 was measured.
+
+### Run
+
+```bash
+source tools/env.sh && make -C Personal/saksham/t12_replication
+DRY=1 Personal/saksham/t12_replication/submit_fft.sh      # runs and cost (job 17937 took 19 min = 1.2 GPU-hours)
+Personal/saksham/t12_replication/submit_fft.sh            # -> Results/T12_fft.csv, T12_fft_stages.csv
+python3 Personal/saksham/t12_replication/analyze_fft.py   # table and Results/plots/T12/t12_fft.png
+```
+
+Check: the input is a plane wave, whose FFT is Nx Ny Nz at one point and 0 elsewhere (as in
+`fft/fft_bench.c`). Every version is checked before it is timed. `copy+shared` is checked with the copy cleared
+first, so it must use the one it makes. All 30 results are correct.

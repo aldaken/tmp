@@ -1,13 +1,17 @@
 #!/usr/bin/env python3
-"""T11 analysis: library FFTs (heFFTe, 2DECOMP&FFT, oneMKL Cluster FFT).
+"""T11 analysis: library FFTs (heFFTe, 2DECOMP&FFT, oneMKL Cluster FFT) and our own slab FFT.
 
   python3 Personal/saksham/t11_library_fft/analyze_t11.py [--csv Results/T11.csv] [--out DIR]
+                                                         [--ours Results/T12_fft.csv]
                                                          [--direction fwd|bwd]
 
 Reads the CSV written by fft/heffte_fft, fft/decomp_fft and fft/cdft_fft (branch
 lamstutz/fft-drivers, run by jobs/fft_submit.sh). Every configuration may appear once per Slurm
 job; a point is the median over the jobs, and the whiskers go from the fastest to the slowest job.
 Runs with correct != yes are dropped.
+
+Our own FFT is the small slab FFT of ../t12_replication/slab_fft.c, not the T9 pipeline: forward and slab
+only. Only its split xy_z is used, which has the libraries' layouts (z-slabs in, y-slabs out).
 
 Writes to --out (default: Results/plots/T11/):
   t11_summary.md          best configuration of each library, per shape, P, decomposition and direction;
@@ -34,8 +38,10 @@ REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.a
 # Same look as Personal/leo/plot.py: validated categorical slots on a light surface.
 SURFACE, TEXT, TEXT2, GRID = "#fcfcfb", "#0b0b0b", "#52514e", "#e4e3df"
 BLUE, ORANGE, AQUA = "#2a78d6", "#eb6834", "#1baf7a"
-LIBS = ["heFFTe", "2DECOMP&FFT", "MKL Cluster FFT"]          # fixed order = fixed colour
-LIB_COLOUR = {"heFFTe": BLUE, "2DECOMP&FFT": ORANGE, "MKL Cluster FFT": AQUA}
+YELLOW = "#eda100"
+OURS = "Our slab FFT"
+LIBS = ["heFFTe", "2DECOMP&FFT", "MKL Cluster FFT", OURS]    # fixed order = fixed colour
+LIB_COLOUR = {"heFFTe": BLUE, "2DECOMP&FFT": ORANGE, "MKL Cluster FFT": AQUA, OURS: YELLOW}
 HEFFTE_DEFAULT = ("alltoallv", "pencils", "reorder")
 OPTION_NAME = {"alltoall": "algorithm alltoall", "p2p": "algorithm p2p", "p2p_plined": "algorithm p2p_plined",
                "alltoallv": "algorithm alltoallv", "slabs": "use_pencils off", "pencils": "use_pencils on",
@@ -60,6 +66,8 @@ def library_of(method):
         return "2DECOMP&FFT"
     if method.startswith("mkl-cdft"):
         return "MKL Cluster FFT"
+    if method.startswith("ours-xy_z-") and method.endswith("-partitioned"):
+        return OURS
     return None
 
 
@@ -110,7 +118,7 @@ def label(c):
     if c["lib"] == "heFFTe":
         _, algo, pen, reo = c["method"].split("-")
         return f'{c["grid"]}, {algo}, {pen}, {reo}'
-    if c["lib"] == "MKL Cluster FFT":
+    if c["lib"] in ("MKL Cluster FFT", OURS):
         return f'{c["grid"]} -> {c["out"]}'
     return c["grid"]
 
@@ -131,7 +139,7 @@ def best(cs, **match):
 # ---------------------------------------------------------------- tables
 
 def summary(cs, direction):
-    lines = ["# T11: library FFTs", "",
+    lines = ["# T11: library FFTs and our slab FFT", "",
              "Times in ms: median over jobs (fastest–slowest job in brackets). Correct runs only.", ""]
     for shape in shape_order(cs):
         for P in sorted({c["P"] for c in cs if c["shape"] == shape}):
@@ -195,7 +203,7 @@ def fig_best(cs, direction, out):
     shapes = shape_order(cs)
     Pmax = max(c["P"] for c in cs)
     fig, axes = plt.subplots(1, len(shapes), figsize=(3.6 * len(shapes), 3.6), squeeze=False)
-    width = 0.26
+    width = 0.21
     for ax, shape in zip(axes[0], shapes):
         ticks = []
         for i, decomp in enumerate(("slab", "pencil")):
@@ -205,18 +213,22 @@ def fig_best(cs, direction, out):
                 x = i + (j - (len(present) - 1) / 2) * width
                 ax.bar(x, b["ms"], width - 0.03, color=LIB_COLOUR[lib], zorder=2)
                 whiskers(ax, x, b)
+                ax.annotate(f'{b["ms"]:.0f}', (x, b["hi"]), xytext=(0, 2), textcoords="offset points",
+                            ha="center", fontsize=8, color=TEXT2)
             if present:
                 ticks.append((i, decomp))
         ax.set_xticks([t for t, _ in ticks], [d for _, d in ticks])
         ax.set_title(shape)
         ax.set_ylim(bottom=0)
     axes[0][0].set_ylabel("time per FFT (ms)")
-    handles = [plt.Rectangle((0, 0), 1, 1, color=LIB_COLOUR[l]) for l in LIBS]
-    fig.legend(handles, LIBS, loc="upper center", ncol=3, frameon=False, bbox_to_anchor=(0.5, 1.02))
+    shown = [l for l in LIBS if any(c["lib"] == l and c["dir"] == direction for c in cs)]
+    handles = [plt.Rectangle((0, 0), 1, 1, color=LIB_COLOUR[l]) for l in shown]
+    fig.legend(handles, shown, loc="upper center", ncol=4, frameon=False, bbox_to_anchor=(0.5, 1.02))
     fig.suptitle(f"Best configuration of each library, {'forward' if direction == 'fwd' else 'backward'} "
                  f"3D FFT, P = {Pmax}", y=1.09, fontweight="bold")
-    fig.text(0.5, -0.04, "Bars: median over jobs; whiskers: fastest and slowest job. "
-             "MKL's Cluster FFT has no pencil decomposition.", ha="center", color=TEXT2, fontsize=8)
+    fig.text(0.5, -0.08, "Bars: median over jobs; whiskers: fastest and slowest job. "
+             "MKL's Cluster FFT and our FFT have no pencil version.\n"
+             "512x512x512: the libraries ran in another setup (6 buffer sets, other node) than our FFT.", ha="center", color=TEXT2, fontsize=8)
     fig.tight_layout()
     fig.savefig(os.path.join(out, "t11_best.png"), dpi=150, bbox_inches="tight")
     plt.close(fig)
@@ -334,9 +346,15 @@ def main():
     ap.add_argument("--csv", default=os.path.join(REPO, "Results", "T11.csv"))
     ap.add_argument("--out", default=os.path.join(REPO, "Results", "plots", "T11"))
     ap.add_argument("--direction", choices=("fwd", "bwd"), default="fwd")
+    ap.add_argument("--ours", default=os.path.join(REPO, "Results", "T12_fft.csv"),
+                    help="CSV of our own slab FFT; only the shapes in --csv are used")
     a = ap.parse_args()
 
-    cs = configs(load(a.csv))
+    recs = load(a.csv)
+    if os.path.exists(a.ours):
+        shapes = {r["shape"] for r in recs}
+        recs += [r for r in load(a.ours) if r["shape"] in shapes]
+    cs = configs(recs)
     os.makedirs(a.out, exist_ok=True)
     text = summary(cs, a.direction)
     with open(os.path.join(a.out, "t11_summary.md"), "w", encoding="utf-8") as f:

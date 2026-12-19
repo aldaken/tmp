@@ -79,5 +79,8 @@ python3 Personal/saksham/t11_library_fft/analyze_t11.py --csv other.csv --out so
 A point is the median over the jobs, and the whiskers go from the fastest to the slowest job. Runs
 with `correct != yes` are dropped with a warning.
 
-**Not done yet:** the comparison with our own pipeline (T9, Person D). When T9 writes the same CSV
-format, its best configuration can be added to `t11_best.png` as a fourth series.
+**Our own FFT** is the fourth series ("Our slab FFT"), read from `Results/T12_fft.csv`: the normal version of
+`../t12_replication/slab_fft.c` with the split `xy_z`, which has the same input and output layout as the library
+slabs. It is not the T9 pipeline, and has no pencil and no backward version. For 2048x256x256 and 1024x1024x128 it
+ran on the same node model and with the same settings as the libraries (60 + 5 runs, 1 buffer set); for 512^3 the
+libraries used 6 buffer sets and another node. When T9 has results, add its rows in `library_of`.
