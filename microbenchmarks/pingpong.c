@@ -3,13 +3,13 @@
  * Ported from Personal/prathamesh/pingpong/pingpong.c to common.h (timing protocol, CSV, build stamp).
  * Rank r < P/2 is paired with r + P/2; all pairs run at the same time (P = 2: one pair).
  *
- *   mpirun -np 2 microbenchmarks/pingpong [--min 8] [--max 67108864] [--hot] [--pool-mib 256]
+ *   mpirun -np 2 microbenchmarks/pingpong [--min 8] [--max 67108864] [--hot] [--pool-mib 200]
  *                                         [common.h options: --iters, --warmup, --csv, --id, ...]
  *
  * Cache: the old version sent every message from the same buffer, so on one socket messages of
  * 128 KB - 8 MB came from the L3 and looked 2-2.5x faster than in a transpose, whose data comes from
  * memory. Now every message (send and receive) uses the next slot of a pool of --pool-mib MiB per rank
- * (default 256 MiB, 5x the node's 2 x 25 MB L3), so it starts cold. --hot: one buffer, as before.
+ * (default 200 MiB = ROTATION_BYTES of common.h, 4x the node's 2 x 25 MB L3), so it starts cold. --hot: one buffer, as before.
  *
  * One timed run = `inner` round trips (enough to be well above the timer resolution for small
  * messages); its time is the one-way time per message, (round-trip time) / 2. Every run is timed from a
@@ -54,7 +54,7 @@ int main(int argc, char **argv) {
     }
     const size_t min_bytes = (size_t)opt_long(argc, argv, "--min", 8);
     const size_t max_bytes = (size_t)opt_long(argc, argv, "--max", 64L << 20);
-    const size_t pool_bytes = (size_t)opt_long(argc, argv, "--pool-mib", 256) << 20;
+    const size_t pool_bytes = (size_t)opt_long(argc, argv, "--pool-mib", ROTATION_BYTES >> 20) << 20;
     int hot = 0;
     for (int i = 1; i < argc; i++) hot |= !strcmp(argv[i], "--hot");
 

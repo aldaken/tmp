@@ -9,7 +9,7 @@
 #
 # Runs (protocol of common.h: 20 warm-up + 5 x 20 timed runs):
 #   ping-pong, P=2, 8 B - 64 MiB: same socket (placement compact: cores 0 and 1) and across the sockets
-#     (halves: one rank per socket), each with a cold cache (every message from a new slot of a 256 MiB
+#     (halves: one rank per socket), each with a cold cache (every message from a new slot of a 200 MiB
 #     pool) and hot (one buffer, as the old ping-pong did): alpha, beta, and how much the cache hides.
 #   copy_bw, P = 1, 2, 4, 8, 16 (halves), N = 64 - 512, cold and hot: gamma per rank, alone and with all
 #     ranks copying at the same time (shared memory bandwidth).

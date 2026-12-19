@@ -14,7 +14,7 @@
 | Placement | `halves` for every run: the first half of the ranks on socket 0, the second half on socket 1 (`--map-by ppr:P/2:socket`; for P = 1, `--map-by core`) |
 | Threads | `OMP_NUM_THREADS=1`, `MKL_NUM_THREADS=1`, except the 16-thread single-rank run (T5) |
 | Timing | **20 warm-up runs**, then 5 groups of 20 timed runs. Report the median, the standard deviation of the 5 group medians and the 95% CI of the median. 3 jobs per configuration |
-| Cache | Buffer rotation: run i uses buffer set i mod k. k = 6 for N = 128–512; k = ⌈100 MB / footprint⌉ for N ≤ 64 (6 sets would still fit in the 2 × 25 MB L3); k = 1 for N = 1024 (6 sets do not fit in memory) |
+| Cache | Buffer rotation: run i uses buffer set i mod k, k = ⌈200 MiB / tensor size⌉ (4 × the 2 × 25 MB L3; automatic in `common.h`): N = 16: 3200, 32: 400, 64: 50, 128: 7, N ≥ 256: 1 (one run already touches far more than the cache). `--rot-k 1` turns rotation off, for the check that it matters only for small N. The same rule for every benchmark. Measured cold: isolated transposes (T7); whole FFTs are rotated as a whole, so their stages pass data through the cache as in real use |
 | Sizes | P ∈ {1, 2, 4, 8, 16}; N ∈ {16, 32, 64, 128, 256, 512}; N = 1024 only for a few runs at P ≥ 8 |
 | Correctness | Every run checks its result before it is timed. A wrong run is never recorded |
 | Output | The CSV format of the new `common.h`. Each line records the build (compiler and flags), `host` and `job` |

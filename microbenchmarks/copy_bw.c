@@ -5,9 +5,9 @@
  *
  *   mpirun -np P microbenchmarks/copy_bw -N n [--hot] [common.h options: --iters, --warmup, --csv, ...]
  *
- * Cache: run i copies buffer pair i mod k, with k = ceil(100 MiB / (2 x bytes per rank)) pairs per rank,
- * so small shares do not stay in the cache from one run to the next (k = 1 once a pair is >= 100 MiB).
- * --hot: always the same pair, as before.
+ * Cache: run i copies buffer pair i mod k, with common.h's k for this N (--rot-k; 1 from N = 256 on),
+ * so small shares do not stay in the cache from one run to the next. --hot: always the same pair,
+ * as before (the same as --rot-k 1).
  * CSV (common.h's format): case copy_cold / copy_hot, method memcpy, max_bytes_per_rank = bytes copied
  * per rank per run, total_us = the slowest rank's copy time; the rate per rank is bytes / total_us. */
 #include "../common.h"
@@ -27,8 +27,7 @@ int main(int argc, char **argv) {
     for (int i = 1; i < argc; i++) hot |= !strcmp(argv[i], "--hot");
 
     const size_t bytes = (size_t)c.Nx * c.Ny * c.Nz * 16 / P;
-    const size_t hundred_mib = (size_t)100 << 20;
-    const int K = hot ? 1 : (int)((hundred_mib + 2 * bytes - 1) / (2 * bytes));
+    const int K = hot ? 1 : c.rot_k;
     c.rot_k = K;
     char **src = malloc((size_t)K * sizeof *src), **dst = malloc((size_t)K * sizeof *dst);
     int oom = !src || !dst;
