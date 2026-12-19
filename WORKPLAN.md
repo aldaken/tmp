@@ -32,7 +32,7 @@ person, first come first served.
 | **A** | start (weeks 1–2) | T1, T4, T5, T6 | experimental setup: hardware, compiler, every flag, libraries | Leo |
 | **B** | start (weeks 1–2) | T2, T3 | measurement method; the methods M1–M4 as implemented in `Source/` | Djordje |
 | **C** | middle (weeks 2–3) | T7, T8 | results: redistribution; data starting on one rank | Maximilian |
-| **D** | middle (weeks 2–3) | T9, T10 | background: distributed 3D FFT; results: our FFT pipeline, end to end from one rank | |
+| **D** | middle (weeks 2–3) | T9, T10 | background: distributed 3D FFT; results: our FFT pipeline, end to end from one rank | Vatsal |
 | **E** | end (weeks 3–4) | T11, T12 | related work (libraries); results: library FFTs, replication, end-to-end comparison | |
 | **F** | end (weeks 3–4) | T13, T14, T15 | model, guide, conclusions, abstract; final editing of the report | |
 
