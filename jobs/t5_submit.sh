@@ -49,10 +49,11 @@ for T in ${THREADS}; do          # 16 threads first: cheap, so a job that runs o
         elif (( N >= 512 )); then it=${ITERS_BIG} wu=${WARMUP_BIG}; else it=${ITERS} wu=${WARMUP}; fi
         runs+="T5 1 ${s} fft/mkl_fft --Nx ${nx} --Ny ${ny} --Nz ${nz} --threads ${T} --iters ${it} --warmup ${wu} --group-size $(( it / 5 ))"
         runs+=" --id T5 --placement 1node-${T}cores --csv ${OUT}/T5.csv --raw ${OUT}/raw/T5.csv"$'\n'
-        # per run: (warm-up + timed + check) x 2 directions, plus filling the input (~30 ns per element and set)
+        # per run: (warm-up + timed + check) x 2 directions, plus filling the input (~30 ns per element and
+        # set; sets = common.h's ceil(200 MiB / tensor))
         secs=$(awk -v n="${n}" -v T="${T}" -v r="$(( it + wu + 1 ))" -v g="${T1_GFLOPS}" -v sp="${SPEEDUP16}" -v s="${secs}" \
             'BEGIN { t = 5 * n * log(n) / log(2) / (g * 1e9); if (T > 1) t /= sp * T / 16;
-                     print s + 5 + 2 * r * t + 3e-8 * n * (n > 512^3 ? 1 : 6) }')
+                     print s + 5 + 2 * r * t + 3e-8 * n * int((200 * 2^20 + 16 * n - 1) / (16 * n)) }')
     done
 done
 

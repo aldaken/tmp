@@ -10,7 +10,8 @@ with `flags.mk`:
 
 **Cold cache by default.** The old ping-pong sent every message from one buffer, so on one socket messages
 of 128 KB – 8 MB came from the L3 and ran 2–2.5× faster than in a transpose. Now every message uses the next
-slot of a 256 MiB pool per rank (`--pool-mib`), and `copy_bw` rotates over buffer pairs (100 MiB per rank).
+slot of a 200 MiB pool per rank (`--pool-mib`), and `copy_bw` rotates over buffer pairs with `common.h`'s rule
+(`--rot-k`, 4 × the L3).
 `--hot` restores the old behaviour, to show what the cache hides.
 
 CSV columns (common.h): `case` = `pingpong_cold/_hot` or `copy_cold/_hot`; for the ping-pong `method` =

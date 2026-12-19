@@ -40,7 +40,8 @@ The other options are common.h's: `-N` or `--Nx --Ny --Nz`, `--iters` (100), `--
   (512 for all three T9 shapes); the shape itself is in `Nx`, `Ny`, `Nz`. Only `total_us` is measured (the libraries do not
   expose their stages), so `pack_us`, `exchange_us` and `unpack_us` are 0 and the message counts are -1.
 - MKL's Cluster FFT overwrites its input: that input set is restored after each run, outside the timing.
-- Memory: 512^3 with 6 buffer sets is about 26 GiB of buffers over all ranks, plus the library's own workspace.
+- Memory: from N = 256 on (and for the T9 shapes) there is one buffer set; 512^3 then takes about 6 GiB of buffers
+  over all ranks (input, output, backward result), plus the library's own workspace.
   If a node runs out, lower `--rot-k`.
 
 ## Single-rank baseline (T5)
