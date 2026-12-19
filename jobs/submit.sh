@@ -26,7 +26,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-NS=${NS:-"64 128 256 512"}
+NS=${NS:-"16 32 64 128 256 512"}
 PS=${PS:-}                 # e.g. PS="2 8": only these P values (those a row does not list are skipped)
 OUT=${OUT:-Results}        # folder for <row>.csv and raw/<row>.csv
 MAP_BY=${MAP_BY:-halves}; export MAP_BY   # rank placement over the two sockets: halves, scatter, compact
@@ -74,7 +74,7 @@ B11   | 1,2,4,8,16 | Source/redist | --case block_zslab --method alltoallw ${RED
 X01   | 1,2,4,8,16 | Source/redist | --case slab_xpencil --method alltoallv ${REDIST_ARGS}
 X02   | 1,2,4,8,16 | Source/redist | --case slab_xpencil --method p2p ${REDIST_ARGS}
 X03   | 1,2,4,8,16 | Source/redist | --case slab_xpencil --method alltoallw ${REDIST_ARGS}
-# M4 (T4): the libraries, rows of WORKPLAN's "Plan rows" table. P07/P17 are the plan sheet's rows.
+# M4 (T4): the libraries, rows of WORKPLAN's 'Plan rows' table. P07/P17 are the plan sheet's rows.
 P07   | 1,2,4,8,16 | Source/redist | --case pencil_xy --method heffte ${REDIST_ARGS}
 P17   | 1,2,4,8,16 | Source/redist | --case ypencil_zpencil --method 2decomp ${REDIST_ARGS}
 M4_pencil_xy_2decomp | 1,2,4,8,16 | Source/redist | --case pencil_xy --method 2decomp ${REDIST_ARGS}
