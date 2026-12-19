@@ -3,6 +3,7 @@
 # Do not call directly: use jobs/submit.sh, which writes the list and sets RUNS.
 #
 #   RUNS          file with one run per line:  ROW P N BINARY ARGS...
+#                 (ROW@placement, e.g. T6@compact, overrides MAP_BY for that run only)
 #   NRUNS         number of runs in RUNS (set by submit.sh); the job waits until it sees them all
 #   MPIRUN_FLAGS  flags for mpirun (default below)
 #   MAP_BY        rank placement over the two sockets: halves (default), scatter or compact
@@ -39,14 +40,14 @@ MPIRUN_FLAGS=${MPIRUN_FLAGS:-"--oversubscribe --mca btl_vader_single_copy_mechan
 # and run 28-36% slower than unpinned; with scatter at P=16 the 4 ranks that exchange data with each
 # other (r // 4 is the same) end up on both sockets, and it is about 30% slower than compact.
 MAP_BY=${MAP_BY:-halves}
-map_flags() {   # argument: number of ranks P
-    case ${MAP_BY} in
+map_flags() {   # arguments: number of ranks P, placement (default MAP_BY)
+    case ${2:-${MAP_BY}} in
         halves)  if (( $1 == 1 )); then echo "--map-by core"
                  elif (( $1 >= 2 && $1 % 2 == 0 )); then echo "--map-by ppr:$(( $1 / 2 )):socket"
                  else echo "--map-by socket"; fi ;;
         scatter) echo "--map-by socket" ;;
         compact) echo "--map-by core" ;;
-        *) echo "unknown MAP_BY=${MAP_BY} (use halves, scatter or compact)" >&2; exit 1 ;;
+        *) echo "unknown placement ${2:-${MAP_BY}} (use halves, scatter or compact)" >&2; exit 1 ;;
     esac
 }
 
@@ -82,10 +83,20 @@ ran=0
 while read -r -u 3 row P N bin args; do
     [[ -z ${row} || ${row} == \#* ]] && continue
     ran=$((ran + 1))
-    map=$(map_flags "${P}")
-    echo "=== ${row} P=${P} N=${N}: ${bin} ${args}"
+    place=""
+    if [[ ${row} == *@* ]]; then place=${row#*@}; row=${row%@*}; fi
+    map=$(map_flags "${P}" "${place}") || { echo "FAILED: ${row}: unknown placement ${place}"; continue; }
+    # Threaded runs (only the single-rank baseline fft/mkl_fft --threads T, T5): the rank gets T cores
+    # instead of one, and OpenMP pins one thread per core (close: socket 0 first).
+    threads=$(sed -n 's/.*--threads \([0-9]*\).*/\1/p' <<< "${args}")
+    omp=""
+    if [[ -n ${threads} && ${threads} -gt 1 ]]; then
+        map="--map-by slot:PE=${threads}"
+        omp="-x OMP_NUM_THREADS=${threads} -x OMP_PLACES=cores -x OMP_PROC_BIND=close"
+    fi
+    echo "=== ${row} P=${P} N=${N}${place:+ placement=${place}}: ${bin} ${args}"
     # shellcheck disable=SC2086   # flags and args are meant to be split into words
-    mpirun ${MPIRUN_FLAGS} ${map} -np "${P}" "${bin}" ${args} < /dev/null \
+    mpirun ${MPIRUN_FLAGS} ${map} ${omp} -np "${P}" "${bin}" ${args} < /dev/null \
         || echo "FAILED: ${row} P=${P} N=${N} (exit $?), see above"
 done 3< "${RUNS}"
 
