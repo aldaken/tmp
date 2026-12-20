@@ -22,7 +22,7 @@
 #   PS           rank counts         (default 2 4 8 16)
 #   DECOMPS      (default slab pencil)
 #   IOS          (default native root root-slab)
-#   METHOD       FFT transposes      (default alltoallv)
+#   METHOD       FFT transposes      (default alltoallw: M3, fastest in T9 job 18108)
 #   IO_METHODS   distribute/collect  (default alltoallv shm)
 #   Runs: N <= 256: ITERS/WARMUP (default 100 / 20, groups of 20); N >= 512: ITERS_BIG/WARMUP_BIG
 #         (default 20 / 3, groups of 4): T5's protocol
@@ -40,7 +40,7 @@ NS=${NS:-"16 32 64 128 256 512"}
 PS=${PS:-"2 4 8 16"}
 DECOMPS=${DECOMPS:-"slab pencil"}
 IOS=${IOS:-"native root root-slab"}
-METHOD=${METHOD:-alltoallv}
+METHOD=${METHOD:-alltoallw}
 IO_METHODS=${IO_METHODS:-"alltoallv shm"}
 ITERS=${ITERS:-100}
 WARMUP=${WARMUP:-20}

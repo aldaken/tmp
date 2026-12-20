@@ -236,15 +236,49 @@ that turn the input and output into 3D blocks (block I/O).
 \mypar{Experiments}
 We measure forward and backward FFTs at $P = 16$ on three shapes: $512^3$,
 $2048 \times 256 \times 256$ and $1024 \times 1024 \times 128$. Each is run as a slab FFT and as a pencil FFT on every grid from
-$1 \times 16$ to $16 \times 1$, with M1, M2 and M3, and with block I/O using M1. Every configuration
+$1 \times 16$ to $16 \times 1$, with M1, M2 and M3, and with block I/O using M1 and M3. Every configuration
 is checked before it is timed. The forward result of a plane wave must be one peak, and the round trip
 must return the input. A pseudo-random input is also compared with a run of the same decomposition on
-one rank. \hl{TODO (after the final runs): runs per configuration and jobs.}
+one rank. Each configuration runs 3 warm-up and 20 timed FFTs (5 groups of 4), one thread per rank,
+half of the ranks on each socket. $512^3$ was measured in two jobs, the other shapes in one; the budget
+did not allow the three jobs of our protocol.
 
 \mypar{Results}
-\hl{TODO: fastest decomposition, grid and method per shape; share of the local FFTs and of the
-transposes; cost of block I/O; comparison with the libraries (T11); largest error
-against $P = 1$.}
+Table~\ref{tab:fft} summarizes the fastest configurations. On all three shapes and in both directions
+the slab FFT with M3 is fastest, at 514--593\,ms. M3 takes 16--19\% less time than M1 for slab FFTs
+and 26--38\% less for pencil FFTs, while M2 is close to M1 (mostly within 3\%). M3 is the only method that hands
+the boxes to MPI as subarray datatypes instead of packing them into contiguous buffers first; we
+attribute its lead to the copies it saves. With M3 the best pencil grid is 4--9\% slower than the slab
+FFT, the grids differ by less than 10\% among themselves, and no grid is best on every shape.
+
+The breakdown of the $512^3$ FFT with M1 shows why slabs win. In the slab FFT the local FFTs take
+59--64\% of the time and the transposes the rest; in the pencil FFT, which sends up to twice the data
+(Table~\ref{tab:transposes}), the transposes take 48--59\%. Block I/O adds two transposes and makes
+the FFT 33--68\% slower with M1 and 20--47\% slower with M3.
+
+Our fastest slab FFT is 1.24--1.40$\times$ faster than the fastest library slab FFT, and our fastest
+pencil FFT is 1.34--1.56$\times$ faster than the fastest library pencil FFT, both measured on the same node type
+at the same $P$. Against one rank, the picture depends on what that rank may use: our FFT
+is 7.1--9.5$\times$ faster than oneMKL on one thread, but 1.02--1.32$\times$ slower than oneMKL on
+16 threads in one process, which needs no messages at all. Every result agrees with the run on one rank
+bit for bit, and the largest plane-wave error is $2.1 \cdot 10^{-7}$.
+
+\begin{table}[t]
+  \centering
+  \caption{Fastest FFTs at $P = 16$, forward / backward, in ms: ours with M3 (the pencil FFT on its best
+    grid), the fastest library for each decomposition, and oneMKL on one rank with 16 threads.}\label{tab:fft}
+  \footnotesize\setlength{\tabcolsep}{3pt}
+  \begin{tabular}{lccccc}
+    \hline
+    & \multicolumn{2}{c}{ours} & \multicolumn{2}{c}{library} & 1 rank \\
+    shape & slab & pencil & slab & pencil & 16 thr. \\
+    \hline
+    $512^3$ & 593 / 530 & 625 / 575 & 767 / 726 & 892 / 859 & 449 / 430 \\
+    $1024^2 \times 128$ & 514 / 532 & 534 / 560 & 720 / 727 & 832 / 833 & 505 / 512 \\
+    $2048 \times 256^2$ & 572 / 563 & 626 / 590 & 711 / 697 & 840 / 838 & 439 / 441 \\
+    \hline
+  \end{tabular}
+\end{table}
 
 \subsection{Data on one rank}\label{sec:exp-root}
 
@@ -258,11 +292,49 @@ and collection are themselves transposes in the same engine: rank 0's box is the
 other rank's box is empty. They use M1 (rank 0 packs, then a single Alltoallv), and the shared-memory
 method: rank 0's tensor lives in an MPI-3 shared-memory window, and every rank copies its own part out
 of it, or into it, at the same time, so rank 0 is no longer the only rank that copies. We compare with the
-FFT on rank 0 alone, using oneMKL with 1 and 16 threads.
+FFT on rank 0 alone, using oneMKL with 1 and 16 threads. The FFT itself uses M3, the fastest method
+of Section~\ref{sec:exp-fft}, and the pencil FFT the most square grid. Each configuration runs 20
+warm-up and 100 timed FFTs (5 groups of 20) up to $N = 256$, and 3 + 20 at $N = 512$, which we
+measured only at $P = 4$ and 16. All runs are from one job.
 
 \mypar{Results}
-\hl{TODO: the time against $N$ for both routes and the single-rank FFT; the smallest $N$ from which
-distributing pays off for each $P$; the shares of distribution, FFT and collection.}
+Table~\ref{tab:root} gives, for the slab FFT, the smallest $N$ from which distributing beats the FFT
+on rank 0 with one thread. With the shared-memory method this happens early: from $N = 32$ at
+$P = 8$ and 16, from $N = 64$ at $P = 4$ and from $N = 128$ at $P = 2$. At $N = 512$ and $P = 16$ the
+whole round trip takes 644\,ms instead of 4.88\,s, 7.6$\times$ faster. With M1 the break-even moves to
+$N = 128$--512, and at $P = 2$ distributing does not pay off up to $N = 256$. The stage times show why:
+at the largest $N$, distribution and collection take 50--80\% of the time with M1, where rank 0 packs
+and sends all data alone, but only 20--30\% with the shared-memory method. Pencil FFTs follow the same
+pattern; they are slower in almost every case and break even at the same or a larger $N$. The backward FFT gives
+the same break-even $N$ to within one size step.
+
+For the slab FFT, the direct route is faster than the slab route from $N = 64$ on, by 32\% at $N = 512$ and $P = 16$
+(644 against 850\,ms): the extra transpose costs more than the contiguous copies save. Only for
+$N \le 32$ at $P \ge 4$ does the slab route win, by at most 70\,$\mu$s.
+
+Against oneMKL with 16 threads, distributing never pays off. The best case, the direct route at
+$N = 512$ and $P = 16$, runs at 0.70$\times$ its speed (644 against 449\,ms). Even when the data is
+already distributed, our FFT on 16 ranks (621\,ms) is slower than 16 threads in one process, so no
+faster distribution could close the gap.
+
+\begin{table}[t]
+  \centering
+  \caption{Data on rank 0, slab FFT, forward: smallest measured $N$ from which distributing, the FFT and
+    collecting beat oneMKL on rank 0 with one thread, and the speedup at the largest measured $N$
+    ($> N$: not up to $N$; $\le N$: already at the smallest $N$).}\label{tab:root}
+  \footnotesize\setlength{\tabcolsep}{2pt}
+  \begin{tabular}{rrcccc}
+    \hline
+    & & \multicolumn{2}{c}{shared memory} & \multicolumn{2}{c}{M1} \\
+    $P$ & largest $N$ & direct & slab & direct & slab \\
+    \hline
+    2 & 256 & 128 (1.3$\times$) & 128 (1.1$\times$) & $>256$ (0.6$\times$) & $>256$ (0.6$\times$) \\
+    4 & 512 & 64 (3.0$\times$) & 64 (2.5$\times$) & 512 (1.4$\times$) & 512 (1.1$\times$) \\
+    8 & 256 & 32 (4.4$\times$) & $\le 16$ (3.1$\times$) & 256 (1.2$\times$) & 256 (1.0$\times$) \\
+    16 & 512 & 32 (7.6$\times$) & 32 (5.8$\times$) & 128 (1.8$\times$) & 256 (1.5$\times$) \\
+    \hline
+  \end{tabular}
+\end{table}
 
 \section{Conclusions}
 

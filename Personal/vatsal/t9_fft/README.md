@@ -128,7 +128,7 @@ only `dphpc_4gpu` gives a full node, and 1 h of job time costs 4 GPU-hours.
 `t10_submit.sh` measures N = 16-512 (cubes) at P = 2, 4, 8 and 16:
 - **Decompositions:** slab and pencil (default grid).
 - **`--io` modes:** `root`, `root-slab`, and `native`, which gives the FFT alone for comparison.
-- **Methods:** M1 for the FFT; each of `IO_METHODS` (default `alltoallv shm`) for the distribution and
+- **Methods:** M3 for the FFT (`METHOD`; the fastest in T9, job 18108); each of `IO_METHODS` (default `alltoallv shm`) for the distribution and
   collection.
 - **Runs:** 100 + 20 up to N = 256, 20 + 3 at N = 512 (T5's protocol).
 
@@ -180,5 +180,57 @@ Figures are made by T13 (`analysis/plot.py`, person F), which draws every figure
 
 ## Results
 
-Not measured yet: the sweeps run with the final runs (`submit.sh`, `t10_submit.sh`). T10 also needs T5's
-results.
+All runs passed their checks, on 1080 Ti nodes (studgpu-node06 and node10). Full tables:
+`python3 Personal/vatsal/t9_fft/analyze.py`. The runs are fewer than the protocol asks for: see
+"Reductions for T9 and T10" in [WORKPLAN.md](../../../WORKPLAN.md).
+
+| Job | What | Wall time | GPU-h |
+|---|---|---|---|
+| 18108 | T9: 3 shapes × slab and every pencil grid × M1–M3, block I/O with M1 | 1.18 h | 4.7 |
+| 18130 | T10: `root`, `root-slab` at P = 4, 16, N = 16–512 | 1.23 h | 4.9 |
+| 18131 | T10: `root`, `root-slab` at P = 2, 8, N = 16–256 | 0.59 h | 2.3 |
+| 18132 | T9: 512³ again, block I/O with M3; T10: `native` at P = 4, 16 | 0.62 h | 2.5 |
+
+### T9 (P = 16)
+
+Fastest per shape, forward / backward, in ms. Ours with M3; the pencil FFT on its best grid. Libraries
+from T11, T5 is oneMKL on one rank.
+
+| shape | ours slab | ours pencil | best library slab | best library pencil | T5 16 threads | T5 1 thread |
+|---|---|---|---|---|---|---|
+| 512³ | 593 / 530 | 625 / 575 (8×2) | 767 / 726 | 892 / 859 | 449 / 430 | 4885 / 5057 |
+| 1024×1024×128 | 514 / 532 | 534 / 560 (4×4) | 720 / 727 | 832 / 833 | 505 / 512 | 4302 / 4238 |
+| 2048×256×256 | 572 / 563 | 626 / 590 (8×2) | 711 / 697 | 840 / 838 | 439 / 441 | 4047 / 4575 |
+
+- **Method:** M3 is fastest everywhere: 16–19% less time than M1 for slabs, 26–38% for pencils. M2 is
+  close to M1. M3 sends the boxes as subarray datatypes, which probably saves the pack/unpack copies.
+- **Decomposition:** slab beats the best pencil grid by 4–9%; the grids are within 10% of each other.
+- **Where the time goes** (512³, M1): slab 59–64% local FFTs, 36–41% transposes; pencil 41–52% local
+  FFTs, 48–59% transposes.
+- **Block I/O:** +33–68% with M1, +20–47% with M3.
+- **Libraries:** ours is 1.24–1.40× faster than the best library slab FFT and 1.34–1.56× faster than
+  the best library pencil FFT.
+- **One rank:** 7.1–9.5× faster than one thread, but 1.02–1.32× slower than 16 threads.
+- **Errors:** identical to the P = 1 run (error 0); plane-wave error ≤ 2.1e-7.
+
+### T10 (data on rank 0)
+
+Smallest measured N from which distributing + FFT + collecting beats oneMKL on rank 0 with **one
+thread** (slab FFT, forward), and the speedup at the largest measured N. Direct = `root`, slab route =
+`root-slab`.
+
+| P | largest N | shm, direct | shm, slab route | M1, direct | M1, slab route |
+|---|---|---|---|---|---|
+| 2 | 256 | 128 (1.3×) | 128 (1.1×) | > 256 (0.6×) | > 256 (0.6×) |
+| 4 | 512 | 64 (3.0×) | 64 (2.5×) | 512 (1.4×) | 512 (1.1×) |
+| 8 | 256 | 32 (4.4×) | ≤ 16 (3.1×) | 256 (1.2×) | 256 (1.0×) |
+| 16 | 512 | 32 (7.6×) | 32 (5.8×) | 128 (1.8×) | 256 (1.5×) |
+
+- **Against 16 threads** distributing never pays off: at best 0.70× (P = 16, N = 512, direct, shm:
+  644 ms against 449 ms). Even `native` (data already distributed, 621 ms) is slower.
+- **shm vs M1:** at the largest N, distributing and collecting take 20–30% of the time with shm and
+  50–80% with M1.
+- **Routes:** the direct route is faster from N = 64 on (by 32% at P = 16, N = 512); the slab route wins
+  only for N ≤ 32 at P ≥ 4.
+- **Pencil** FFTs follow the same pattern, slower in almost every case. The backward FFT gives the same
+  break-even N to within one size step.
