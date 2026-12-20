@@ -255,7 +255,10 @@ Section~\ref{sec:exp-fft} on cubes with $N = 16$--$512$ and $P = 2$--$16$, with 
 result from its last layout. In the \emph{slab} route, rank 0 sends contiguous z-slabs, which an
 ordinary transpose turns into the first layout, and the result returns the same way. The distribution
 and collection are themselves transposes in the same engine: rank 0's box is the whole tensor and every
-other rank's box is empty. We compare with the FFT on rank 0 alone, using oneMKL with 1 and 16 threads.
+other rank's box is empty. They use M1 (rank 0 packs, then a single Alltoallv), and the shared-memory
+method: rank 0's tensor lives in an MPI-3 shared-memory window, and every rank copies its own part out
+of it, or into it, at the same time, so rank 0 is no longer the only rank that copies. We compare with the
+FFT on rank 0 alone, using oneMKL with 1 and 16 threads.
 
 \mypar{Results}
 \hl{TODO: the time against $N$ for both routes and the single-rank FFT; the smallest $N$ from which

@@ -53,7 +53,15 @@ z-pencils, the layouts of the library drivers of T11.
 - **Rank 0's layout** (`root`): rank 0's box is the whole tensor, every other rank's box is empty. For the
   engine this is just another pair of box lists, so M1-M3 distribute and collect with the same code as
   every transpose: M1 packs on rank 0 and calls `MPI_Alltoallv` (only rank 0's counts are nonzero), M2
-  sends one message per rank, M3 one subarray datatype per rank. T8's shared-memory window is not here yet.
+  sends one message per rank, M3 one subarray datatype per rank.
+- **T8's shared-memory window** (`--io-method shm`, root modes only): the steps to and from rank 0 use
+  Source/'s `shm` method (`shm.c`). Rank 0's whole tensors live in MPI-3 shared-memory windows, and every
+  rank copies its own box out of rank 0's input, or into rank 0's output, all at the same time; one node
+  only. `shm_plan_create` (boxplan.h) builds such a stage from any layout, like the box plans. Rank 0's
+  input, output and backward result are the sets of three windows. The forward output is also the
+  backward input, so the backward's first stage uses the window of the forward's last stage. With
+  `root-slab`, the slab transposes in between (`slab_in`, `slab_out`) use `--method`. As in T8, the whole
+  copy counts as exchange time.
 
 ## Checks (before anything is timed)
 
@@ -68,11 +76,12 @@ z-pencils, the layouts of the library drivers of T11.
    direction: max |a − ref| / max |ref| and ‖a − ref‖₂ / ‖ref‖₂. Written to the stages CSV.
 
 `make test` runs `test.sh`. It covers two shapes (32×16×48 and 16×32×32), P = 1, 2, 4, 8, 16, every grid,
-alltoallv, p2p and alltoallw, and all four `--io` modes; plus the root modes with a different
-`--io-method`: 488 runs, ranks oversubscribed. Every run
+alltoallv, p2p and alltoallw, and all four `--io` modes; plus the root modes with `--io-method alltoallw`
+and `shm` (P = 1, 4, 8; shm also with `--rot-k 3`), and checks that `shm` is refused outside the root
+modes: 514 runs plus 9 checks of wrong builds and refused options (523 in all), ranks oversubscribed. Every run
 must pass the plane-wave check, give two `correct=yes` rows and stay within 1e-12 of the P = 1 run. A
 build with one deliberately wrong output value (`fft3d_broken`) must be reported as wrong (slab and
-pencil, native and root).
+pencil; native, root, and root with shm).
 
 ## Build and run
 
@@ -94,7 +103,7 @@ Personal/vatsal/t9_fft/submit.sh             # JOBS=3 for all three jobs at once
 ```
 
 Options: `--decomp slab|pencil`, `--method alltoallv|p2p|alltoallw`, `--pr`/`--pc`,
-`--io native|block|root|root-slab`, `--io-method alltoallv|p2p|alltoallw`,
+`--io native|block|root|root-slab`, `--io-method alltoallv|p2p|alltoallw|shm` (shm: root modes only),
 `--grid gx,gy,gz`, `--stages FILE`, `--ref DIR`, `--write-ref` (P = 1 only), `--ref-only` (checks and
 reference only, no timing), and common.h's (`-N`, `--Nx/--Ny/--Nz`, `--iters`, `--warmup`,
 `--group-size`, `--rot-k`, `--id`, `--csv`, `--raw`, `--placement`, `-v`).
@@ -119,7 +128,8 @@ only `dphpc_4gpu` gives a full node, and 1 h of job time costs 4 GPU-hours.
 `t10_submit.sh` measures N = 16-512 (cubes) at P = 2, 4, 8 and 16:
 - **Decompositions:** slab and pencil (default grid).
 - **`--io` modes:** `root`, `root-slab`, and `native`, which gives the FFT alone for comparison.
-- **Methods:** M1 for the FFT; `IO_METHODS` (default alltoallv) for the distribution and collection.
+- **Methods:** M1 for the FFT; each of `IO_METHODS` (default `alltoallv shm`) for the distribution and
+  collection.
 - **Runs:** 100 + 20 up to N = 256, 20 + 3 at N = 512 (T5's protocol).
 
 The comparison with the FFT on rank 0 alone comes from T5 (`Results/T5.csv`, 1 and 16 threads). The

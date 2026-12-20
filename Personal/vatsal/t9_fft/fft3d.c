@@ -387,11 +387,33 @@ static void free_sets(elem_t **b, int sets)
 
 enum { IO_NATIVE, IO_BLOCK, IO_ROOT, IO_ROOT_SLAB };
 
-/* METHOD_* of a method name, -1 if it is not M1-M3 */
+/* METHOD_* of a method name: M1-M3, or shm (T8; only for --io-method with a root mode); -1 otherwise */
 static int method_id(const char *name)
 {
     return !strcmp(name, "alltoallv") ? METHOD_ALLTOALLV : !strcmp(name, "p2p") ? METHOD_P2P
-         : !strcmp(name, "alltoallw") ? METHOD_ALLTOALLW : -1;
+         : !strcmp(name, "alltoallw") ? METHOD_ALLTOALLW : !strcmp(name, "shm") ? METHOD_SHM : -1;
+}
+
+/* A stage from rank 0's whole tensor to a layout (scatter) or back: method m, or T8's shared-memory window
+ * for shm */
+static redistribution_plan *root_plan(redist_method m, const long dims[3], const redistribution_box *src,
+                                      const redistribution_box *dst, int scatter, int sets)
+{
+    return m == METHOD_SHM ? shm_plan_create(MPI_COMM_WORLD, dims, src, dst, scatter, sets, NULL)
+                           : box_plan_create(MPI_COMM_WORLD, MPI_COMM_WORLD, m, dims, src, dst, sets);
+}
+
+/* With --io-method shm, rank 0's whole tensors (input, output and backward result) are the sets of the
+ * windows of the shm stages: replace rank 0's buffers by them (no-op on the other ranks). */
+static void use_shm_window(elem_t **b, int sets, const redistribution_plan *plan, int input_side, long n)
+{
+    for (int s = 0; s < sets; s++) {
+        elem_t *w = redistribution_plan_shared_buffer(plan, s, input_side);
+        if (!w) continue;
+        free(b[s]);
+        b[s] = w;
+        memset(w, 0, (size_t)n * sizeof(elem_t));   /* touch the pages */
+    }
 }
 
 static const char *swap_in_out(const char *name)
@@ -408,7 +430,7 @@ static void usage(void)
 {
     fprintf(stderr,
             "usage: fft3d --decomp slab|pencil --method alltoallv|p2p|alltoallw [--pr a --pc b]\n"
-            "             [--io native|block|root|root-slab] [--io-method m] [--grid gx,gy,gz]\n"
+            "             [--io native|block|root|root-slab] [--io-method m|shm] [--grid gx,gy,gz]\n"
             "             -N n | --Nx a --Ny b --Nz c\n"
             "             [--stages FILE] [--ref DIR [--write-ref] [--ref-only]] [common.h options]\n");
 }
@@ -441,7 +463,8 @@ int main(int argc, char **argv)
     const int block = io_mode == IO_BLOCK;
     if (!io_method) io_method = method;
     bad_opt |= !pencil && strcmp(decomp, "slab");
-    bad_opt |= io_mode < 0 || method_id(method) < 0 || method_id(io_method) < 0;
+    bad_opt |= io_mode < 0 || method_id(method) < 0 || method_id(method) == METHOD_SHM || method_id(io_method) < 0;
+    bad_opt |= method_id(io_method) == METHOD_SHM && io_mode != IO_ROOT && io_mode != IO_ROOT_SLAB;
     bad_opt |= (write_ref || ref_only) && !ref_dir;
     bad_opt |= write_ref && P != 1;
     const long dims[3] = {config.Nx, config.Ny, config.Nz};
@@ -498,8 +521,12 @@ int main(int argc, char **argv)
      *   root       root -> first layout               | last layout -> root
      *   root-slab  root -> z-slabs [-> x-pencils]     | last layout -> z-slabs -> root
      * root: rank 0 holds the whole tensor, every other rank an empty box. The backward FFT uses the
-     * same stages reversed. */
+     * same stages reversed. With --io-method shm (T8) only the stages to and from root use the shared
+     * window; the stages between two layouts (slab_in, slab_out) use --method. */
     const redist_method iom = (redist_method)method_id(io_method);
+    const int shm = iom == METHOD_SHM;
+    const char *mid_method = shm ? method : io_method;
+    const redist_method mid = (redist_method)method_id(mid_method);
     redistribution_plan *pre[2] = {NULL, NULL}, *post[2] = {NULL, NULL};
     const char *pre_name[2] = {NULL, NULL}, *post_name[2] = {NULL, NULL};
     int npre = 0, npost = 0;
@@ -519,17 +546,15 @@ int main(int argc, char **argv)
             post_name[npost++] = "block_out";
         }
     } else if (io_mode == IO_ROOT) {
-        pre[npre] = KEEP(box_plan_create(MPI_COMM_WORLD, MPI_COMM_WORLD, iom, dims, root_boxes, tA->source_boxes,
-                                         sets));
+        pre[npre] = KEEP(root_plan(iom, dims, root_boxes, tA->source_boxes, 1, sets));
         pre_name[npre++] = "root_in";
-        post[npost] = KEEP(box_plan_create(MPI_COMM_WORLD, MPI_COMM_WORLD, iom, dims, last->destination_boxes,
-                                           root_boxes, sets));
+        post[npost] = KEEP(root_plan(iom, dims, last->destination_boxes, root_boxes, 0, sets));
         post_name[npost++] = "root_out";
     } else if (io_mode == IO_ROOT_SLAB) {
         const redistribution_box *zslabs = tA->source_boxes;   /* slab FFT: it starts in z-slabs */
         redistribution_plan *sx = NULL;
         if (pencil) {
-            bad = redistribution_plan_create(MPI_COMM_WORLD, "slab_xpencil", io_method, dims, NULL, pgrid, sets,
+            bad = redistribution_plan_create(MPI_COMM_WORLD, "slab_xpencil", mid_method, dims, NULL, pgrid, sets,
                                              &sx) != 0;
             if (!bad) {
                 KEEP(sx);
@@ -537,13 +562,13 @@ int main(int argc, char **argv)
             }
         }
         if (!bad) {
-            pre[npre] = KEEP(box_plan_create(MPI_COMM_WORLD, MPI_COMM_WORLD, iom, dims, root_boxes, zslabs, sets));
+            pre[npre] = KEEP(root_plan(iom, dims, root_boxes, zslabs, 1, sets));
             pre_name[npre++] = "root_in";
             if (pencil) { pre[npre] = sx; pre_name[npre++] = "slab_in"; }
-            post[npost] = KEEP(box_plan_create(MPI_COMM_WORLD, MPI_COMM_WORLD, iom, dims, last->destination_boxes,
+            post[npost] = KEEP(box_plan_create(MPI_COMM_WORLD, MPI_COMM_WORLD, mid, dims, last->destination_boxes,
                                                zslabs, sets));
             post_name[npost++] = "slab_out";
-            post[npost] = KEEP(box_plan_create(MPI_COMM_WORLD, MPI_COMM_WORLD, iom, dims, zslabs, root_boxes, sets));
+            post[npost] = KEEP(root_plan(iom, dims, zslabs, root_boxes, 0, sets));
             post_name[npost++] = "root_out";
         }
     }
@@ -557,12 +582,15 @@ int main(int argc, char **argv)
     }
     free(root_boxes);
 
-    /* ---- reverse transposes for the backward FFT */
-    redistribution_plan *rA = KEEP(reverse_plan_create(tA, sets));
-    redistribution_plan *rB = pencil ? KEEP(reverse_plan_create(tB, sets)) : NULL;
+    /* ---- reverse transposes for the backward FFT. With shm, the forward output on rank 0 is the backward
+     * input, so the reverse of root_out uses root_out's window; the reverse of root_in has its own (the
+     * backward result). */
+    redistribution_plan *rA = KEEP(reverse_plan_create(tA, sets, NULL));
+    redistribution_plan *rB = pencil ? KEEP(reverse_plan_create(tB, sets, NULL)) : NULL;
     redistribution_plan *rpre[2] = {NULL, NULL}, *rpost[2] = {NULL, NULL};
-    for (int k = 0; k < npre; k++) rpre[k] = KEEP(reverse_plan_create(pre[k], sets));
-    for (int k = 0; k < npost; k++) rpost[k] = KEEP(reverse_plan_create(post[k], sets));
+    for (int k = 0; k < npre; k++) rpre[k] = KEEP(reverse_plan_create(pre[k], sets, NULL));
+    for (int k = 0; k < npost; k++)
+        rpost[k] = KEEP(reverse_plan_create(post[k], sets, post[k]->method == METHOD_SHM ? post[k] : NULL));
     bad = !rA || (pencil && !rB);
     for (int k = 0; k < npre; k++) bad |= rpre[k] == NULL;
     for (int k = 0; k < npost; k++) bad |= rpost[k] == NULL;
@@ -627,6 +655,11 @@ int main(int argc, char **argv)
     const long n_work = fw.max_elems > bw.max_elems ? fw.max_elems : bw.max_elems;
     elem_t **in = buffer_sets(sets, n_in), **out = buffer_sets(sets, n_out), **back = buffer_sets(sets, n_in);
     elem_t **w1 = buffer_sets(sets, n_work), **w2 = buffer_sets(sets, n_work);
+    if (shm) {   /* root_in is pre[0], root_out post[npost - 1] */
+        use_shm_window(in, sets, pre[0], 1, n_in);
+        use_shm_window(out, sets, post[npost - 1], 0, n_out);
+        use_shm_window(back, sets, rpre[0], 0, n_in);
+    }
     const double total = (double)dims[0] * dims[1] * dims[2], tol = 1e-9 * total;
     double sec[MAX_STAGES], ph[3];
 
@@ -637,18 +670,18 @@ int main(int argc, char **argv)
         for (int k = 0; k < 2; k++)
             snprintf(path[k], sizeof path[k], "%s/ref_%s_%ldx%ldx%ld_%s.bin", ref_dir, decomp, dims[0], dims[1],
                      dims[2], k ? "bwd" : "fwd");
-        /* The backward FFT gets its own copy of the noise, so out[0] keeps the forward result: the
-         * backward pipeline writes only to the work buffers and to back[0]. */
-        elem_t *bwd_in = malloc((size_t)(n_out ? n_out : 1) * sizeof(elem_t));
-        if (redist_any_rank_failed(MPI_COMM_WORLD, bwd_in == NULL)) MPI_Abort(MPI_COMM_WORLD, 1);
+        /* Each direction from its own noise: the forward result is written or compared first, then out[0]
+         * (the backward input, as in the timing; with shm it must be in root_out's window) gets the noise. */
+        int err = 0;
         fill(dims, fw.in_box, in[0], noise, 1.0);
         pipeline_run(&fw, (elem_t *[NBUF]){in[0], out[0], w1[0], w2[0]}, sec, ph);
-        fill(dims, bw.in_box, bwd_in, noise, 1.0);
-        pipeline_run(&bw, (elem_t *[NBUF]){bwd_in, back[0], w1[0], w2[0]}, sec, ph);
-        free(bwd_in);
+        if (write_ref) err |= ref_write(path[0], dims, fw.out_box, out[0]);
+        else ref_compare(path[0], dims, fw.out_box, out[0], ref_err[0]);
+        fill(dims, bw.in_box, out[0], noise, 1.0);
+        pipeline_run(&bw, (elem_t *[NBUF]){out[0], back[0], w1[0], w2[0]}, sec, ph);
+        if (write_ref) err |= ref_write(path[1], dims, bw.out_box, back[0]);
+        else ref_compare(path[1], dims, bw.out_box, back[0], ref_err[1]);
         if (write_ref) {
-            int err = ref_write(path[0], dims, fw.out_box, out[0]);
-            err |= ref_write(path[1], dims, bw.out_box, back[0]);
             if (err) {
                 if (rank == 0) fprintf(stderr, "cannot write the reference to %s\n", ref_dir);
                 MPI_Abort(MPI_COMM_WORLD, 1);
@@ -656,8 +689,6 @@ int main(int argc, char **argv)
             ref_err[0][0] = ref_err[0][1] = ref_err[1][0] = ref_err[1][1] = 0;
             if (rank == 0) printf("[ref] wrote %s and %s\n", path[0], path[1]);
         } else {
-            ref_compare(path[0], dims, fw.out_box, out[0], ref_err[0]);
-            ref_compare(path[1], dims, bw.out_box, back[0], ref_err[1]);
             if (rank == 0)
                 printf("[ref] error against P = 1: forward max %.2e l2 %.2e, backward max %.2e l2 %.2e%s\n",
                        ref_err[0][0], ref_err[0][1], ref_err[1][0], ref_err[1][1],
@@ -779,6 +810,9 @@ int main(int argc, char **argv)
     /* ---- cleanup: plans that borrow a communicator first */
     pipeline_free(&fw);
     pipeline_free(&bw);
+    for (int s = 0; shm && rank == 0 && s < sets; s++) in[s] = out[s] = back[s] = NULL;   /* the windows' */
+    for (int k = 0; k < npost; k++)
+        if (post[k]->method == METHOD_SHM) shm_plan_unshare(rpost[k]);
     free_sets(in, sets);
     free_sets(out, sets);
     free_sets(back, sets);

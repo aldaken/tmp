@@ -57,20 +57,43 @@ for shape in ${SHAPES}; do
     done
 done
 
-# --io-method other than --method, for the root modes (the T10 runs may use T8's best method there)
+# --io-method other than --method, for the root modes: alltoallw, and T8's shared-memory window (shm;
+# slab_in/slab_out then use --method, so p2p is tried too)
 shape=${SHAPES%% *}; IFS=, read -r nx ny nz <<< "${shape}"
-for P in 4 8; do
+for P in 1 4 8; do
     for io in root root-slab; do
         for d in slab pencil; do
-            ${MPIRUN} -np "${P}" ./fft3d --decomp ${d} --method alltoallv --io ${io} --io-method alltoallw \
-                --Nx ${nx} --Ny ${ny} --Nz ${nz} ${common} > "${TMP}/out" 2>&1
-            check "${shape} P=${P} ${d} ${io} io-method alltoallw" "${TMP}/out" 2
+            for iom in alltoallw shm; do
+                [[ ${P} == 1 && ${iom} == alltoallw ]] && continue
+                for m in alltoallv p2p; do
+                    [[ ${iom} == alltoallw && ${m} == p2p ]] && continue
+                    ${MPIRUN} -np "${P}" ./fft3d --decomp ${d} --method ${m} --io ${io} --io-method ${iom} \
+                        --Nx ${nx} --Ny ${ny} --Nz ${nz} ${common} > "${TMP}/out" 2>&1
+                    check "${shape} P=${P} ${d} ${m} ${io} io-method ${iom}" "${TMP}/out" 2
+                done
+            done
         done
     done
 done
 
+# shm with buffer rotation: rank 0's tensors are 3 sets of each window, the shared one included
+for d in slab pencil; do
+    ${MPIRUN} -np 4 ./fft3d --decomp ${d} --io root-slab --io-method shm --Nx ${nx} --Ny ${ny} --Nz ${nz} \
+        --iters 6 --warmup 2 --rot-k 3 --ref ${TMP} -v > "${TMP}/out" 2>&1
+    check "${shape} P=4 ${d} root-slab io-method shm rot-k 3" "${TMP}/out" 2
+done
+
+# shm is only for the stages to and from rank 0: refused for --method and for the other io modes
+for args in "--method shm" "--io native --io-method shm" "--io block --io-method shm"; do
+    if ${MPIRUN} -np 2 ./fft3d ${args} --Nx ${nx} --Ny ${ny} --Nz ${nz} ${common} > "${TMP}/out" 2>&1; then
+        fail=$((fail + 1)); echo "FAIL  ${args} was accepted"
+    else
+        pass=$((pass + 1)); echo "ok    ${args} is refused"
+    fi
+done
+
 # A wrong result must be reported: correct=NO, no timing, exit code 2, error against P = 1 > 0.
-for d in slab pencil; do for io in native root; do
+for d in slab pencil; do for io in native root "root --io-method shm"; do
     ${MPIRUN} -np 4 ./fft3d_broken --decomp ${d} --io ${io} --Nx ${nx} --Ny ${ny} --Nz ${nz} ${common} > "${TMP}/out" 2>&1
     rc=$?
     if (( rc == 2 )) && grep -q 'WRONG' "${TMP}/out" && [[ $(grep -c ',NO,cpu,' "${TMP}/out") == 2 ]] \

@@ -12,8 +12,9 @@
 #   --io root        distribute directly into the FFT's first layout, collect directly from its last
 #   --io root-slab   distribute into z-slabs (contiguous on rank 0), then transpose; and the reverse
 #   --io native      the FFT alone, data already distributed (what distributing adds on top of it)
-# The FFT's transposes use METHOD; the distribution and collection use each of IO_METHODS (T8 decides
-# which one is best). If a P = 1 reference (for the error against P = 1) is missing in REF, the job
+# The FFT's transposes use METHOD; the distribution and collection use each of IO_METHODS: M1 and T8's
+# shared-memory window (shm: every rank copies its own box out of rank 0's tensor, or into it; with
+# root-slab only the steps to and from rank 0 use it, the slab transposes use METHOD). If a P = 1 reference (for the error against P = 1) is missing in REF, the job
 # writes it first (untimed).
 #
 # Settings (environment variables):
@@ -22,15 +23,15 @@
 #   DECOMPS      (default slab pencil)
 #   IOS          (default native root root-slab)
 #   METHOD       FFT transposes      (default alltoallv)
-#   IO_METHODS   distribute/collect  (default alltoallv)
+#   IO_METHODS   distribute/collect  (default alltoallv shm)
 #   Runs: N <= 256: ITERS/WARMUP (default 100 / 20, groups of 20); N >= 512: ITERS_BIG/WARMUP_BIG
 #         (default 20 / 3, groups of 4): T5's protocol
 #   JOBS, REF, OUT: as in submit.sh (CSVs: T10.csv, T10_stages.csv, raw/T10.csv)
 #
 # Cost: dphpc_4gpu bills 4 GPU-hours per hour of job time. The estimate assumes, at 512^3, 1.8 s for
 # forward + backward of the FFT at P = 16 (scaled with 1/P), 2.0 s more for root and 2.6 s more for
-# root-slab (not scaled: rank 0 sends and receives everything), all scaled with N^3; 15 s per run for
-# setup and checks.
+# root-slab (not scaled: rank 0 sends and receives everything; the same for shm, not measured yet), all
+# scaled with N^3; 15 s per run for setup and checks.
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
 
@@ -40,7 +41,7 @@ PS=${PS:-"2 4 8 16"}
 DECOMPS=${DECOMPS:-"slab pencil"}
 IOS=${IOS:-"native root root-slab"}
 METHOD=${METHOD:-alltoallv}
-IO_METHODS=${IO_METHODS:-alltoallv}
+IO_METHODS=${IO_METHODS:-"alltoallv shm"}
 ITERS=${ITERS:-100}
 WARMUP=${WARMUP:-20}
 ITERS_BIG=${ITERS_BIG:-20}
