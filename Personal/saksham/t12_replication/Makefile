@@ -1,5 +1,6 @@
-# T12 replication benchmark. Compiles the engine's sources (Source/) into the program, with the team's
-# flags and the M4 stub: T12 measures M1-M3 only, so it does not need the libraries behind M4.
+# T12 replication benchmarks: replicate (transposes) and slab_fft (3D FFT). Compiles the engine's
+# sources (Source/) into the programs, with the team's flags and the M4 stub: T12 measures M1-M3 only,
+# so it does not need the libraries behind M4.
 #   source tools/env.sh && make -C Personal/saksham/t12_replication
 #   (locally without oneAPI: DPHPC_COMPILER=gcc make -C Personal/saksham/t12_replication)
 MPICC ?= mpicc
@@ -10,10 +11,16 @@ ENGINE = $(addprefix $(SOURCE)/,redist.c plan.c layout.c exchange.c m4_stub.c)
 
 .PHONY: all clean test
 
-all: replicate
+all: replicate slab_fft
 
-replicate: replicate.c $(ENGINE) $(wildcard $(SOURCE)/*.h) ../../../common.h ../../../flags.mk
+HEADERS = replication.h $(wildcard $(SOURCE)/*.h) ../../../common.h ../../../flags.mk
+
+replicate: replicate.c $(ENGINE) $(HEADERS)
 	$(MPICC) $(CFLAGS) -DDPHP_BUILD_INFO='"$(BUILD_INFO)"' replicate.c $(ENGINE) -o $@ -lm
+
+# FFT part: local FFTs with sequential oneMKL
+slab_fft: slab_fft.c $(ENGINE) $(HEADERS)
+	$(MPICC) $(CFLAGS) -DDPHP_BUILD_INFO='"$(BUILD_INFO)"' slab_fft.c $(ENGINE) -o $@ $(MKL_LIBS) -lm
 
 # Local correctness check of every case and method at P = 2, 4, 8 (no socket check, few runs).
 test: replicate
@@ -26,4 +33,4 @@ test: replicate
 	  done; done; done
 
 clean:
-	rm -f replicate
+	rm -f replicate slab_fft
