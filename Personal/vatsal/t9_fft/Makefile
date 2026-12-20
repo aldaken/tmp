@@ -6,7 +6,7 @@ MPICC ?= mpicc
 include ../../../flags.mk
 CFLAGS = $(OPTFLAGS) -std=c11 -Wall -Wextra
 SOURCE = ../../../Source
-ENGINE = $(addprefix $(SOURCE)/,redist.c plan.c layout.c exchange.c m4_stub.c)
+ENGINE = $(addprefix $(SOURCE)/,redist.c plan.c layout.c exchange.c shm.c m4_stub.c)
 HEADERS = boxplan.h $(wildcard $(SOURCE)/*.h) ../../../common.h ../../../flags.mk
 
 .PHONY: all clean test

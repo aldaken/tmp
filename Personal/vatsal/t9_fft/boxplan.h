@@ -42,6 +42,8 @@ static redistribution_plan *box_plan_create(MPI_Comm base_comm, MPI_Comm exchang
         free(p);
         return NULL;
     }
+    p->shm_comm = MPI_COMM_NULL;   /* T8 fields, freed by redist_free_exchange_plan; not 0 in Open MPI */
+    p->shm_window = MPI_WIN_NULL;
     p->base_comm = base_comm;
     p->comm = exchange_comm;   /* owns_comm stays false */
     MPI_Comm_rank(base_comm, &p->rank);
