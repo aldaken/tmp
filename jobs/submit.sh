@@ -26,7 +26,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-NS=${NS:-"64 128 256 512"}
+NS=${NS:-"16 32 64 128 256 512"}
 PS=${PS:-}                 # e.g. PS="2 8": only these P values (those a row does not list are skipped)
 OUT=${OUT:-Results}        # folder for <row>.csv and raw/<row>.csv
 MAP_BY=${MAP_BY:-halves}; export MAP_BY   # rank placement over the two sockets: halves, scatter, compact
@@ -74,7 +74,7 @@ B11   | 1,2,4,8,16 | Source/redist | --case block_zslab --method alltoallw ${RED
 X01   | 1,2,4,8,16 | Source/redist | --case slab_xpencil --method alltoallv ${REDIST_ARGS}
 X02   | 1,2,4,8,16 | Source/redist | --case slab_xpencil --method p2p ${REDIST_ARGS}
 X03   | 1,2,4,8,16 | Source/redist | --case slab_xpencil --method alltoallw ${REDIST_ARGS}
-# M4 (T4): the libraries, rows of WORKPLAN's "Plan rows" table. P07/P17 are the plan sheet's rows.
+# M4 (T4): the libraries, rows of WORKPLAN's 'Plan rows' table. P07/P17 are the plan sheet's rows.
 P07   | 1,2,4,8,16 | Source/redist | --case pencil_xy --method heffte ${REDIST_ARGS}
 P17   | 1,2,4,8,16 | Source/redist | --case ypencil_zpencil --method 2decomp ${REDIST_ARGS}
 M4_pencil_xy_2decomp | 1,2,4,8,16 | Source/redist | --case pencil_xy --method 2decomp ${REDIST_ARGS}
@@ -86,6 +86,31 @@ M4_ypencil_zpencil_costa | 1,2,4,8,16 | Source/redist | --case ypencil_zpencil -
 M4_block_xpencil_costa | 1,2,4,8,16 | Source/redist | --case block_xpencil --method costa ${REDIST_ARGS}
 M4_block_zslab_costa | 1,2,4,8,16 | Source/redist | --case block_zslab --method costa ${REDIST_ARGS}
 M4_slab_xpencil_costa | 1,2,4,8,16 | Source/redist | --case slab_xpencil --method costa ${REDIST_ARGS}
+# T8: one rank holds all the data. root_*: rank 0 distributes, *_root: rank 0 collects (Source/README.md)
+T8_root_zslab_alltoallv | 1,2,4,8,16 | Source/redist | --case root_zslab --method alltoallv ${REDIST_ARGS}
+T8_root_zslab_p2p | 1,2,4,8,16 | Source/redist | --case root_zslab --method p2p ${REDIST_ARGS}
+T8_root_zslab_alltoallw | 1,2,4,8,16 | Source/redist | --case root_zslab --method alltoallw ${REDIST_ARGS}
+T8_root_zslab_shm | 1,2,4,8,16 | Source/redist | --case root_zslab --method shm ${REDIST_ARGS}
+T8_root_xpencil_alltoallv | 1,2,4,8,16 | Source/redist | --case root_xpencil --method alltoallv ${REDIST_ARGS}
+T8_root_xpencil_p2p | 1,2,4,8,16 | Source/redist | --case root_xpencil --method p2p ${REDIST_ARGS}
+T8_root_xpencil_alltoallw | 1,2,4,8,16 | Source/redist | --case root_xpencil --method alltoallw ${REDIST_ARGS}
+T8_root_xpencil_shm | 1,2,4,8,16 | Source/redist | --case root_xpencil --method shm ${REDIST_ARGS}
+T8_root_block_alltoallv | 1,2,4,8,16 | Source/redist | --case root_block --method alltoallv ${REDIST_ARGS}
+T8_root_block_p2p | 1,2,4,8,16 | Source/redist | --case root_block --method p2p ${REDIST_ARGS}
+T8_root_block_alltoallw | 1,2,4,8,16 | Source/redist | --case root_block --method alltoallw ${REDIST_ARGS}
+T8_root_block_shm | 1,2,4,8,16 | Source/redist | --case root_block --method shm ${REDIST_ARGS}
+T8_zslab_root_alltoallv | 1,2,4,8,16 | Source/redist | --case zslab_root --method alltoallv ${REDIST_ARGS}
+T8_zslab_root_p2p | 1,2,4,8,16 | Source/redist | --case zslab_root --method p2p ${REDIST_ARGS}
+T8_zslab_root_alltoallw | 1,2,4,8,16 | Source/redist | --case zslab_root --method alltoallw ${REDIST_ARGS}
+T8_zslab_root_shm | 1,2,4,8,16 | Source/redist | --case zslab_root --method shm ${REDIST_ARGS}
+T8_xpencil_root_alltoallv | 1,2,4,8,16 | Source/redist | --case xpencil_root --method alltoallv ${REDIST_ARGS}
+T8_xpencil_root_p2p | 1,2,4,8,16 | Source/redist | --case xpencil_root --method p2p ${REDIST_ARGS}
+T8_xpencil_root_alltoallw | 1,2,4,8,16 | Source/redist | --case xpencil_root --method alltoallw ${REDIST_ARGS}
+T8_xpencil_root_shm | 1,2,4,8,16 | Source/redist | --case xpencil_root --method shm ${REDIST_ARGS}
+T8_block_root_alltoallv | 1,2,4,8,16 | Source/redist | --case block_root --method alltoallv ${REDIST_ARGS}
+T8_block_root_p2p | 1,2,4,8,16 | Source/redist | --case block_root --method p2p ${REDIST_ARGS}
+T8_block_root_alltoallw | 1,2,4,8,16 | Source/redist | --case block_root --method alltoallw ${REDIST_ARGS}
+T8_block_root_shm | 1,2,4,8,16 | Source/redist | --case block_root --method shm ${REDIST_ARGS}
 # Example for another binary (uncomment and adapt):
 # S01 | 4,16   | Personal/vatsal/s01_slab_z_to_y | -N {N} -iter 50 -warmup 10 -check
 "
@@ -102,6 +127,7 @@ declare -A ROW_GROUPS=(
     [saksham]="P15 B11"
     [unified]="S01 S03 S05 S07 S09 S11 P01 P03 P05 P11 P13 P15 B01 B03 B05 B07 B09 B11 X01 X02 X03"
     [m4]="P07 P17 M4_pencil_xy_2decomp M4_ypencil_zpencil_heffte M4_slab_zy_costa M4_slab_zx_costa M4_pencil_xy_costa M4_ypencil_zpencil_costa M4_block_xpencil_costa M4_block_zslab_costa M4_slab_xpencil_costa"
+    [t8]="T8_root_zslab_alltoallv T8_root_zslab_p2p T8_root_zslab_alltoallw T8_root_zslab_shm T8_root_xpencil_alltoallv T8_root_xpencil_p2p T8_root_xpencil_alltoallw T8_root_xpencil_shm T8_root_block_alltoallv T8_root_block_p2p T8_root_block_alltoallw T8_root_block_shm T8_zslab_root_alltoallv T8_zslab_root_p2p T8_zslab_root_alltoallw T8_zslab_root_shm T8_xpencil_root_alltoallv T8_xpencil_root_p2p T8_xpencil_root_alltoallw T8_xpencil_root_shm T8_block_root_alltoallv T8_block_root_p2p T8_block_root_alltoallw T8_block_root_shm"
 )
 
 trim() { local s=$1; s="${s#"${s%%[![:space:]]*}"}"; s="${s%"${s##*[![:space:]]}"}"; printf '%s' "$s"; }

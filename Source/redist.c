@@ -61,6 +61,14 @@ void redistribution_plan_remote_stats(const redistribution_plan *plan,
     if (messages) *messages = plan->remote_messages;
 }
 
+elem_t *redistribution_plan_shared_buffer(const redistribution_plan *plan, int set,
+                                          int input_side)
+{
+    if (!plan || plan->method != METHOD_SHM || plan->rank != 0) return NULL;
+    if ((input_side != 0) != redist_case_root_is_source(plan->case_id)) return NULL;
+    return redist_shm_root_set(plan, set);
+}
+
 /* ------------------------- Deterministic test data ------------------------ */
 
 static elem_t value_at(const long dims[3], long x, long y, long z)

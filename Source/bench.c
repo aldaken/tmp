@@ -2,6 +2,7 @@
 
 #include <mpi.h>
 #include <stdio.h>
+#include <stdbool.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -10,10 +11,25 @@
 static void usage(FILE *stream)
 {
     fprintf(stream,
-            "usage: redist --case CASE --method alltoallv|p2p|alltoallw -N n [options]\n"
+            "usage: redist --case CASE --method alltoallv|p2p|alltoallw|shm|M4 -N n [options]\n"
             "cases: slab_zy slab_zx pencil_xy ypencil_zpencil block_xpencil block_zslab slab_xpencil\n"
+            "       root_zslab root_xpencil root_block zslab_root xpencil_root block_root (T8; shm only here)\n"
             "options: --Nx n --Ny n --Nz n --grid gx,gy,gz --pgrid px,pz\n"
             "         --warmup 20 --iters 100 --rot-k k --id ROW --csv FILE --raw FILE\n");
+}
+
+/* One set of the local input or output tensor. For method shm, rank 0's whole tensor (the input of
+ * root_*, the output of *_root) must be in the plan's shared window; everything else is malloc'd. */
+static elem_t *alloc_tensor_set(redistribution_plan *plan, int set, size_t count, bool is_input)
+{
+    elem_t *shared = redistribution_plan_shared_buffer(plan, set, is_input);
+    if (shared) return shared;
+    return malloc((count ? count : 1) * sizeof(elem_t));
+}
+
+static void free_tensor_set(redistribution_plan *plan, int set, elem_t *tensor, bool is_input)
+{
+    if (tensor != redistribution_plan_shared_buffer(plan, set, is_input)) free(tensor);
 }
 
 static void parse_benchmark_args(int argc, char **argv,
@@ -87,8 +103,8 @@ int main(int argc, char **argv)
     elem_t **outputs = calloc((size_t)sets, sizeof(*outputs));
     int memory_error = !inputs || !outputs;
     for (int set = 0; !memory_error && set < sets; set++) {
-        inputs[set] = malloc((input_count ? input_count : 1) * sizeof(**inputs));
-        outputs[set] = malloc((output_count ? output_count : 1) * sizeof(**outputs));
+        inputs[set] = alloc_tensor_set(plan, set, input_count, true);
+        outputs[set] = alloc_tensor_set(plan, set, output_count, false);
         memory_error = !inputs[set] || !outputs[set];
     }
     int any_memory_error = 0;
@@ -171,9 +187,9 @@ int main(int argc, char **argv)
     }
 
     for (int phase = 0; phase < 4; phase++) free(times[phase]);
-    for (int set = 0; set < sets; set++) {
-        free(inputs[set]);
-        free(outputs[set]);
+    for (int set = 0; set < sets && inputs && outputs; set++) {
+        free_tensor_set(plan, set, inputs[set], true);
+        free_tensor_set(plan, set, outputs[set], false);
     }
     free(inputs);
     free(outputs);

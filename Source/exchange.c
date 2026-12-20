@@ -23,7 +23,7 @@ static MPI_Datatype make_subarray_type(redistribution_box own,
     return type;
 }
 
-static elem_t *pack_box(const elem_t *local, redistribution_box own,
+elem_t *redist_pack_box(const elem_t *local, redistribution_box own,
                         redistribution_box sub, elem_t *buffer)
 {
     long nx = own.x1 - own.x0;
@@ -41,7 +41,7 @@ static elem_t *pack_box(const elem_t *local, redistribution_box own,
     return buffer;
 }
 
-static const elem_t *unpack_box(elem_t *local, redistribution_box own,
+const elem_t *redist_unpack_box(elem_t *local, redistribution_box own,
                                 redistribution_box sub, const elem_t *buffer)
 {
     long nx = own.x1 - own.x0;
@@ -57,6 +57,39 @@ static const elem_t *unpack_box(elem_t *local, redistribution_box own,
         }
     }
     return buffer;
+}
+
+/* True if every non-empty sub box is a run of whole x-y planes of own that starts exactly at its
+ * displacement: then the staging buffer would be a copy of the local box, and pack/unpack can be
+ * skipped (z-slabs of rank 0's tensor, and a rank that exchanges its whole box with rank 0). */
+static bool boxes_in_place(redistribution_box own, const redistribution_box *subs,
+                           const int *counts, const int *displacements, int peers)
+{
+    long plane = (own.x1 - own.x0) * (own.y1 - own.y0);
+    for (int i = 0; i < peers; i++) {
+        if (counts[i] == 0) continue;
+        redistribution_box b = subs[i];
+        if (b.x0 != own.x0 || b.x1 != own.x1 || b.y0 != own.y0 || b.y1 != own.y1 ||
+            (long)displacements[i] != (b.z0 - own.z0) * plane)
+            return false;
+    }
+    return true;
+}
+
+/* M1 for the root cases (T8): rank 0 scatters its tensor with MPI_Scatterv, or gathers the
+ * distributed layout with MPI_Gatherv, instead of an Alltoallv in which only rank 0 sends or
+ * receives. The root cases use the whole communicator, so rank 0 is peer 0. */
+static void exchange_root_collective(redistribution_plan *plan, const elem_t *send_base,
+                                     elem_t *receive_base)
+{
+    if (redist_case_root_is_source(plan->case_id))
+        MPI_Scatterv(send_base, plan->send_counts, plan->send_displacements,
+                     REDIST_MPI_ELEMENT, receive_base, plan->receive_counts[0],
+                     REDIST_MPI_ELEMENT, 0, plan->comm);
+    else
+        MPI_Gatherv(send_base, plan->send_counts[0], REDIST_MPI_ELEMENT,
+                    receive_base, plan->receive_counts, plan->receive_displacements,
+                    REDIST_MPI_ELEMENT, 0, plan->comm);
 }
 
 static int allocate_method_storage(redistribution_plan *plan)
@@ -184,6 +217,15 @@ int redist_build_exchange_plan(redistribution_plan *plan)
     plan->receive_set_size = (size_t)(receive_total ? receive_total : 1);
 
     if (plan->method == METHOD_LIBRARY) return build_library_plan(plan);
+    if (plan->method == METHOD_SHM) return redist_build_shm_plan(plan);
+
+    if (plan->method == METHOD_ALLTOALLV && redist_case_is_root(plan->case_id)) {
+        plan->send_in_place = boxes_in_place(plan->source_boxes[plan->rank], plan->send_boxes,
+                                             plan->send_counts, plan->send_displacements, peers);
+        plan->receive_in_place = boxes_in_place(plan->destination_boxes[plan->rank],
+                                                plan->receive_boxes, plan->receive_counts,
+                                                plan->receive_displacements, peers);
+    }
 
     allocation_failed = allocate_method_storage(plan);
     if (redist_any_rank_failed(plan->base_comm, allocation_failed)) return -1;
@@ -223,6 +265,7 @@ void redist_free_exchange_plan(redistribution_plan *plan)
         m4_destroy(plan->m4);
         plan->m4 = NULL;
     }
+    redist_free_shm_plan(plan);
     free(plan->send_boxes);
     free(plan->receive_boxes);
     free(plan->peer_world);
@@ -255,6 +298,7 @@ int redist_execute_exchange(redistribution_plan *plan, const elem_t *input,
         }
         return error;
     }
+    if (plan->method == METHOD_SHM) return redist_execute_shm(plan, input, output, phase_seconds);
     int set = (int)(plan->run_index++ % (unsigned long)plan->rotation_sets);
     elem_t *send_base = NULL;
     elem_t *receive_base = NULL;
@@ -262,9 +306,10 @@ int redist_execute_exchange(redistribution_plan *plan, const elem_t *input,
     if (plan->method != METHOD_ALLTOALLW) {
         send_base = plan->send_buffer + (size_t)set * plan->send_set_size;
         receive_base = plan->receive_buffer + (size_t)set * plan->receive_set_size;
-        for (int i = 0; i < plan->comm_size; i++) {
+        if (plan->receive_in_place) receive_base = output;
+        for (int i = 0; i < plan->comm_size && !plan->send_in_place; i++) {
             if (plan->send_counts[i] > 0)
-                pack_box(input, plan->source_boxes[plan->rank],
+                redist_pack_box(input, plan->source_boxes[plan->rank],
                          plan->send_boxes[i], send_base + plan->send_displacements[i]);
         }
     }
@@ -276,6 +321,8 @@ int redist_execute_exchange(redistribution_plan *plan, const elem_t *input,
                       output, plan->alltoallw_receive_counts,
                       plan->alltoallw_displacements, plan->receive_types,
                       plan->comm);
+    } else if (plan->method == METHOD_ALLTOALLV && redist_case_is_root(plan->case_id)) {
+        exchange_root_collective(plan, plan->send_in_place ? input : send_base, receive_base);
     } else if (plan->method == METHOD_ALLTOALLV) {
         MPI_Alltoallv(send_base, plan->send_counts, plan->send_displacements,
                       REDIST_MPI_ELEMENT, receive_base, plan->receive_counts,
@@ -299,9 +346,9 @@ int redist_execute_exchange(redistribution_plan *plan, const elem_t *input,
     double t2 = MPI_Wtime();
 
     if (plan->method != METHOD_ALLTOALLW) {
-        for (int i = 0; i < plan->comm_size; i++) {
+        for (int i = 0; i < plan->comm_size && !plan->receive_in_place; i++) {
             if (plan->receive_counts[i] > 0)
-                unpack_box(output, plan->destination_boxes[plan->rank],
+                redist_unpack_box(output, plan->destination_boxes[plan->rank],
                            plan->receive_boxes[i],
                            receive_base + plan->receive_displacements[i]);
         }

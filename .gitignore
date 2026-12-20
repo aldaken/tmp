@@ -87,3 +87,4 @@ fft/*.smod
 # microbenchmarks/ (compiled)
 microbenchmarks/pingpong
 microbenchmarks/copy_bw
+*.smod
