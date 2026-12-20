@@ -151,7 +151,8 @@ def t9(results):
         layouts = sorted({(k[2], k[4], k[5]) for k in conf if k[0] == s and k[1] == P},
                          key=lambda g: grid_key(g[1], g[2], g[0]))
         for direction in ("fwd", "bwd"):
-            header = ["decomposition"] + [LABEL[m] for m in METHODS] + ["block I/O (M1)"]
+            blocks = [m for m in METHODS if any(k[0] == s and k[1] == P and k[6] == m and k[7] == "block" for k in conf)]
+            header = ["decomposition"] + [LABEL[m] for m in METHODS] + [f"block I/O ({LABEL[m]})" for m in blocks]
             body, best = [], None
             for decomp, pr, pc in layouts:
                 name = "slab" if decomp == "slab" else f"pencil {pr}×{pc}"
@@ -161,9 +162,10 @@ def t9(results):
                     row.append(t(c[0], c[1]) if c else "–")
                     if c and (best is None or c[0] < best[0]):
                         best = (c[0], f"{name}, {LABEL[m]}")
-                nat = conf.get((s, P, decomp, direction, pr, pc, "alltoallv", "native"))
-                blk = conf.get((s, P, decomp, direction, pr, pc, "alltoallv", "block"))
-                row.append(f"{t(blk[0])} (+{100 * (blk[0] / nat[0] - 1):.0f}%)" if blk and nat else "–")
+                for m in blocks:   # against native input/output with the same method
+                    nat = conf.get((s, P, decomp, direction, pr, pc, m, "native"))
+                    blk = conf.get((s, P, decomp, direction, pr, pc, m, "block"))
+                    row.append(f"{t(blk[0])} (+{100 * (blk[0] / nat[0] - 1):.0f}%)" if blk and nat else "–")
                 body.append(row)
             print(f"**{'Forward' if direction == 'fwd' else 'Backward'}.** Fastest: {t(best[0])} ({best[1]}).\n")
             print(table(header, body) + "\n")
@@ -265,7 +267,7 @@ def t10(results, write):
     # time against N, per P (forward)
     for direction in ("fwd", "bwd"):
         for P in Ps:
-            header = ["N"] + [f"{d} {io}" + (f" ({LABEL.get(iom, iom)})" if len(routes) > len({r[0] for r in routes}) else "")
+            header = ["N"] + [f"{d} {io}" + (f" ({LABEL.get(iom, iom)})" if iom and len(routes) > len({r[0] for r in routes}) else "")
                               for d in decomps for io, iom in [("native", "")] + routes]
             header += [f"T5 {x}t" for x in threads]
             body = []
@@ -310,13 +312,14 @@ def t10(results, write):
     if out:
         print("### Break-even\n\nSmallest measured N from which the distributed FFT, with distributing and collecting, "
               "is faster than the FFT on one rank at every larger measured N (\"> N\": never up to N; \"≤ N\": "
-              "already at the smallest N). Speedup: T5 time / ours at the largest N.\n")
+              "already at the smallest N). Speedup: T5 time / ours at the largest measured N for that P.\n")
         by = defaultdict(dict)
         for o in out:
             by[(o["P"], o["decomp"], o["route"], o["io_method"], o["direction"])][o["threads"]] = o
-        print(table(["P", "decomposition", "route", "dir"] + [f"vs T5 {x}t: N (speedup at N = {Ns[-1]})" for x in threads],
+        print(table(["P", "decomposition", "route", "dir"] + [f"vs T5 {x}t: N (speedup at largest N)" for x in threads],
                     [[P, d, io + f" ({LABEL.get(iom, iom)})", direction] +
-                     [f"{v[x]['breakeven_N']} ({v[x]['speedup_at_largest_N']:.2f}×)" if x in v else "–" for x in threads]
+                     [f"{v[x]['breakeven_N']} ({v[x]['speedup_at_largest_N']:.2f}× at {v[x]['largest_N']})" if x in v else "–"
+                      for x in threads]
                      for (P, d, io, iom, direction), v in by.items()]) + "\n")
         if write:
             path = os.path.join(results, "T10_breakeven.csv")
@@ -340,7 +343,7 @@ def t10(results, write):
         coll = st["io_out"] + st["io_out2"]
         fft = sum(st[c] for c in ("fft1", "tr1", "fft2", "tr2", "fft3"))
         tot = dist + fft + coll
-        body.append([N, P, case.split("_")[1], p[1], t(st["total"]), f"{100 * dist / tot:.0f}%",
+        body.append([N, P, case.split("_")[1], f"{p[1]} ({LABEL.get(p[2], p[2])})", t(st["total"]), f"{100 * dist / tot:.0f}%",
                      f"{100 * fft / tot:.0f}%", f"{100 * coll / tot:.0f}%"])
     if body:
         print("### Where the time goes (forward)\n\nShares of the sum of the stage medians: distributing (rank 0 → "
