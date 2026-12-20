@@ -17,6 +17,8 @@
 !Results/raw/*.csv
 plots/
 **/plots/
+# figures made by Results/m_methods_comparison.py
+Results/graphics/
 *.png
 
 # Compiled C / MPI binaries and objects
