@@ -219,6 +219,48 @@ answer from the plot in its discussion.
   same. The labels in this plot are maybe a little bit too small.\label{fftperf}}
 \end{figure}
 
+\subsection{Our FFT pipeline}\label{sec:exp-fft}
+
+\mypar{Implementation}
+Our 3D FFT combines oneMKL's sequential local FFTs with the transposes of our redistribution
+engine (Section~\ref{sec:yourmethod}), so M1--M3 move the data. The slab FFT runs a batched 2D FFT on
+each z-slab, the transpose to y-slabs and a batched 1D FFT in $z$. The pencil FFT runs batched 1D
+FFTs in $x$, transposes to y-pencils, runs FFTs in $y$, transposes to z-pencils and runs FFTs in $z$. The
+$x$- and
+$z$-FFTs are one batched call each. The $y$-FFTs on a y-pencil need one call per z-plane, because the
+$y$-lines of different planes are not a constant distance apart. The first FFT writes to a separate
+buffer and keeps its input; all others work in place. The engine has no reverse transposes, so the
+backward FFT builds each one from the forward plan's boxes, swapped. The same applies to the transposes
+that turn the input and output into 3D blocks (block I/O).
+
+\mypar{Experiments}
+We measure forward and backward FFTs at $P = 16$ on three shapes: $512^3$,
+$2048 \times 256 \times 256$ and $1024 \times 1024 \times 128$. Each is run as a slab FFT and as a pencil FFT on every grid from
+$1 \times 16$ to $16 \times 1$, with M1, M2 and M3, and with block I/O using M1. Every configuration
+is checked before it is timed. The forward result of a plane wave must be one peak, and the round trip
+must return the input. A pseudo-random input is also compared with a run of the same decomposition on
+one rank. \hl{TODO (after the final runs): runs per configuration and jobs.}
+
+\mypar{Results}
+\hl{TODO: fastest decomposition, grid and method per shape; share of the local FFTs and of the
+transposes; cost of block I/O; comparison with the libraries (T11); largest error
+against $P = 1$.}
+
+\subsection{Data on one rank}\label{sec:exp-root}
+
+\mypar{Experiments}
+Rank 0 holds the whole tensor at the start and needs the result at the end. We run the FFT of
+Section~\ref{sec:exp-fft} on cubes with $N = 16$--$512$ and $P = 2$--$16$, with two routes. In the
+\emph{direct} route, rank 0 sends every rank its part of the FFT's first layout and collects the
+result from its last layout. In the \emph{slab} route, rank 0 sends contiguous z-slabs, which an
+ordinary transpose turns into the first layout, and the result returns the same way. The distribution
+and collection are themselves transposes in the same engine: rank 0's box is the whole tensor and every
+other rank's box is empty. We compare with the FFT on rank 0 alone, using oneMKL with 1 and 16 threads.
+
+\mypar{Results}
+\hl{TODO: the time against $N$ for both routes and the single-rank FFT; the smallest $N$ from which
+distributing pays off for each $P$; the shares of distribution, FFT and collection.}
+
 \section{Conclusions}
 
 Here you need to summarize what you did and why this is

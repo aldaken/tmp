@@ -11,6 +11,7 @@ in memory, then y, then z; both directions unscaled, as the library drivers in [
 | `test.sh` | correctness matrix on small shapes (`make test`) |
 | `submit.sh` | the T9 sweep: one or more Slurm jobs through `jobs/run_list.sbatch` |
 | `t10_submit.sh` | the T10 sweep (data on rank 0) |
+| `analyze.py` | the result tables of T9 and T10, and T10's break-even N |
 
 ## The two decompositions
 
@@ -139,3 +140,35 @@ break-even N for each P and route is where `total_us` of `root` or `root-slab` d
   `root_in;slab_in;fft_x;…;slab_out;root_out`). Stage medians need not add up to `total_us`.
   The last columns are the plane-wave error and the two errors against P = 1.
 - `Results/raw/T9.csv`: every timed run.
+
+## Analysis
+
+```bash
+python3 Personal/vatsal/t9_fft/analyze.py          # T9 and T10, from Results/
+python3 Personal/vatsal/t9_fft/analyze.py t10      # only T10 (--results DIR, --no-write)
+```
+
+Prints markdown tables (paste them into the results below and into the report) and writes
+`Results/T10_breakeven.csv`. It needs only the Python standard library. The statistics are T13's (the
+median over the jobs, with errors combined from each job's spread and the spread between jobs). Shapes
+are told apart by Nx, Ny and Nz, because all three T9 shapes have N = 512.
+
+- **T9**, per shape and P, forward and backward:
+  - the time of slab and of every pencil grid with M1, M2 and M3, and the fastest of them;
+  - the cost of block input/output (M1);
+  - the best library of T11 (`Results/T11.csv`) for slabs and pencils, against our best;
+  - where the time goes for M1 (local FFTs, transposes, block input/output);
+  - the largest plane-wave error and error against P = 1.
+- **T10**, per P:
+  - the time against N for `native`, `root` and `root-slab`, next to T5 (`Results/T5.csv`, every thread
+    count found);
+  - the break-even N against each T5 thread count: the smallest measured N from which distributing,
+    the FFT and collecting together beat T5 at every larger measured N;
+  - where the time goes (distribute, FFT, collect).
+
+Figures are made by T13 (`analysis/plot.py`, person F), which draws every figure of the report.
+
+## Results
+
+Not measured yet: the sweeps run with the final runs (`submit.sh`, `t10_submit.sh`). T10 also needs T5's
+results.
