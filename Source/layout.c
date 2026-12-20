@@ -79,11 +79,34 @@ static redistribution_box make_pencil_box(const long dims[3],
     }
 }
 
+/* T8: rank 0 holds the whole tensor, every other rank an empty box. */
+static redistribution_box make_root_box(const long dims[3], int rank)
+{
+    if (rank == 0)
+        return (redistribution_box){0, dims[0], 0, dims[1], 0, dims[2]};
+    return (redistribution_box){0, 0, 0, 0, 0, 0};
+}
+
+bool redist_case_is_root(redist_case c)
+{
+    return c == CASE_ROOT_ZSLAB || c == CASE_ROOT_XPENCIL || c == CASE_ROOT_BLOCK ||
+           c == CASE_ZSLAB_ROOT || c == CASE_XPENCIL_ROOT || c == CASE_BLOCK_ROOT;
+}
+
+/* root_*: rank 0 distributes (scatter); *_root: rank 0 collects (gather). */
+bool redist_case_root_is_source(redist_case c)
+{
+    return c == CASE_ROOT_ZSLAB || c == CASE_ROOT_XPENCIL || c == CASE_ROOT_BLOCK;
+}
+
 static int parse_case_name(const char *name, redist_case *case_id)
 {
     static const char *names[] = {
         "slab_zy", "slab_zx", "pencil_xy", "ypencil_zpencil",
-        "block_xpencil", "block_zslab", "slab_xpencil"
+        "block_xpencil", "block_zslab", "slab_xpencil",
+        /* T8, same order as redist_case */
+        "root_zslab", "root_xpencil", "root_block",
+        "zslab_root", "xpencil_root", "block_root"
     };
     if (!name) return -1;
     for (int i = 0; i < (int)(sizeof(names) / sizeof(names[0])); i++) {
@@ -106,6 +129,7 @@ static int parse_method_name(const char *name, redist_method *method,
     if (strcmp(name, "alltoallv") == 0) *method = METHOD_ALLTOALLV;
     else if (strcmp(name, "p2p") == 0) *method = METHOD_P2P;
     else if (strcmp(name, "alltoallw") == 0) *method = METHOD_ALLTOALLW;
+    else if (strcmp(name, "shm") == 0) *method = METHOD_SHM;
     else if (strcmp(name, "costa") == 0) { *method = METHOD_LIBRARY; *m4_library = M4_COSTA; }
     else if (strcmp(name, "2decomp") == 0) { *method = METHOD_LIBRARY; *m4_library = M4_2DECOMP; }
     else {
@@ -161,11 +185,15 @@ static int normalize_grids(redistribution_plan *plan, const int requested_grid[3
 {
     int size = plan->size;
     int needs_block_grid = plan->case_id == CASE_BLOCK_XPENCIL ||
-                           plan->case_id == CASE_BLOCK_ZSLAB;
+                           plan->case_id == CASE_BLOCK_ZSLAB ||
+                           plan->case_id == CASE_ROOT_BLOCK ||
+                           plan->case_id == CASE_BLOCK_ROOT;
     int needs_pencil_grid = plan->case_id == CASE_PENCIL_XY ||
                             plan->case_id == CASE_YPENCIL_ZPENCIL ||
                             plan->case_id == CASE_BLOCK_XPENCIL ||
-                            plan->case_id == CASE_SLAB_XPENCIL;
+                            plan->case_id == CASE_SLAB_XPENCIL ||
+                            plan->case_id == CASE_ROOT_XPENCIL ||
+                            plan->case_id == CASE_XPENCIL_ROOT;
 
     if (needs_block_grid) {
         if (!requested_grid || all_zero_3d(requested_grid))
@@ -227,6 +255,16 @@ static int normalize_grids(redistribution_plan *plan, const int requested_grid[3
     case CASE_SLAB_XPENCIL:
         return d[2] % size == 0 && d[1] % p[0] == 0 &&
                d[2] % p[1] == 0 ? 0 : -1;
+    case CASE_ROOT_ZSLAB:
+    case CASE_ZSLAB_ROOT:
+        return d[2] % size == 0 ? 0 : -1;
+    case CASE_ROOT_XPENCIL:
+    case CASE_XPENCIL_ROOT:
+        return d[1] % p[0] == 0 && d[2] % p[1] == 0 ? 0 : -1;
+    case CASE_ROOT_BLOCK:
+    case CASE_BLOCK_ROOT:
+        return d[0] % g[0] == 0 && d[1] % g[1] == 0 &&
+               d[2] % g[2] == 0 ? 0 : -1;
     }
     return -1;
 }
@@ -263,6 +301,29 @@ static void describe_layouts(redistribution_plan *plan)
         snprintf(plan->to_grid, sizeof(plan->to_grid), "%dx%d",
                  plan->pgrid[0], plan->pgrid[1]);
         break;
+    case CASE_ROOT_ZSLAB:
+    case CASE_ZSLAB_ROOT:
+        snprintf(plan->from_grid, sizeof(plan->from_grid), "1x%d", P);
+        break;
+    case CASE_ROOT_XPENCIL:
+    case CASE_XPENCIL_ROOT:
+        snprintf(plan->from_grid, sizeof(plan->from_grid), "%dx%d",
+                 plan->pgrid[0], plan->pgrid[1]);
+        break;
+    case CASE_ROOT_BLOCK:
+    case CASE_BLOCK_ROOT:
+        snprintf(plan->from_grid, sizeof(plan->from_grid), "%dx%dx%d",
+                 plan->grid[0], plan->grid[1], plan->grid[2]);
+        break;
+    }
+    /* T8: the distributed layout was written into from_grid above; rank 0's side is "root" */
+    if (redist_case_is_root(plan->case_id)) {
+        if (redist_case_root_is_source(plan->case_id)) {
+            snprintf(plan->to_grid, sizeof(plan->to_grid), "%s", plan->from_grid);
+            snprintf(plan->from_grid, sizeof(plan->from_grid), "root");
+        } else {
+            snprintf(plan->to_grid, sizeof(plan->to_grid), "root");
+        }
     }
 }
 
@@ -277,6 +338,9 @@ int redist_configure_layout(redistribution_plan *plan, const char *case_name,
 
     memcpy(plan->dims, dims, sizeof(plan->dims));
     if (normalize_grids(plan, grid, pgrid) != 0) local_error = 1;
+    /* shm needs rank 0 to hold one side whole; M4 is not defined for the root cases */
+    if (plan->method == METHOD_SHM && !redist_case_is_root(plan->case_id)) local_error = 1;
+    if (plan->method == METHOD_LIBRARY && redist_case_is_root(plan->case_id)) local_error = 1;
 
     /* Fail together before any rank enters communicator creation. */
     if (redist_any_rank_failed(plan->base_comm, local_error)) return -1;
@@ -330,6 +394,30 @@ void redist_build_rank_boxes(redistribution_plan *plan)
         case CASE_SLAB_XPENCIL:
             plan->source_boxes[rank] = make_slab_box(plan->dims, plan->size, rank, 2);
             plan->destination_boxes[rank] = make_pencil_box(plan->dims, plan->pgrid, rank, 0);
+            break;
+        case CASE_ROOT_ZSLAB:
+            plan->source_boxes[rank] = make_root_box(plan->dims, rank);
+            plan->destination_boxes[rank] = make_slab_box(plan->dims, plan->size, rank, 2);
+            break;
+        case CASE_ROOT_XPENCIL:
+            plan->source_boxes[rank] = make_root_box(plan->dims, rank);
+            plan->destination_boxes[rank] = make_pencil_box(plan->dims, plan->pgrid, rank, 0);
+            break;
+        case CASE_ROOT_BLOCK:
+            plan->source_boxes[rank] = make_root_box(plan->dims, rank);
+            plan->destination_boxes[rank] = make_block_box(plan->dims, plan->grid, rank);
+            break;
+        case CASE_ZSLAB_ROOT:
+            plan->source_boxes[rank] = make_slab_box(plan->dims, plan->size, rank, 2);
+            plan->destination_boxes[rank] = make_root_box(plan->dims, rank);
+            break;
+        case CASE_XPENCIL_ROOT:
+            plan->source_boxes[rank] = make_pencil_box(plan->dims, plan->pgrid, rank, 0);
+            plan->destination_boxes[rank] = make_root_box(plan->dims, rank);
+            break;
+        case CASE_BLOCK_ROOT:
+            plan->source_boxes[rank] = make_block_box(plan->dims, plan->grid, rank);
+            plan->destination_boxes[rank] = make_root_box(plan->dims, rank);
             break;
         }
     }

@@ -31,6 +31,8 @@ int redistribution_plan_create(MPI_Comm comm, const char *case_name,
 
     plan->base_comm = comm;
     plan->comm = MPI_COMM_NULL;
+    plan->shm_comm = MPI_COMM_NULL;
+    plan->shm_window = MPI_WIN_NULL;
     MPI_Comm_rank(comm, &plan->rank);
     MPI_Comm_size(comm, &plan->size);
 

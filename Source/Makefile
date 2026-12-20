@@ -3,8 +3,8 @@ AR ?= ar
 include ../flags.mk
 CFLAGS = $(OPTFLAGS) -std=c11 -Wall -Wextra
 CXXFLAGS = $(OPTFLAGS) -std=c++17 -Wall -Wextra -DOMPI_SKIP_MPICXX
-LIB_SOURCES = redist.c plan.c layout.c exchange.c
-LIB_OBJECTS = redist.o plan.o layout.o exchange.o
+LIB_SOURCES = redist.c plan.c layout.c exchange.c shm.c
+LIB_OBJECTS = redist.o plan.o layout.o exchange.o shm.o
 
 # M4 (m4.h): with heFFTe, COSTA and 2DECOMP&FFT when tools/env.sh found them (tools/install.sh),
 # otherwise a stub whose M4 methods fail with a message. Programs using libredist.a link with

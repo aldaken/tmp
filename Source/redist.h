@@ -19,7 +19,7 @@ typedef struct redistribution_plan redistribution_plan;
  * Create a reusable redistribution plan. `dims` is [Nx, Ny, Nz]. Pass NULL or
  * zero-filled arrays for default grids. `grid` is the source 3-D block grid;
  * `pgrid` is the two-dimensional pencil grid. `rotation_sets` controls staging
- * buffer rotation for M1/M2 and is ignored by M3.
+ * buffer rotation for M1/M2 and the number of shared tensors for shm; it is ignored by M3.
  *
  * Plan creation is collective over `comm`. The plan owns any subcommunicator
  * it creates. Input/output buffers are rank-local contiguous boxes with x
@@ -49,6 +49,14 @@ void redistribution_plan_layout_names(const redistribution_plan *plan,
                                       char *to, size_t to_size);
 void redistribution_plan_remote_stats(const redistribution_plan *plan,
                                       long *bytes, long *messages);
+
+/* Method "shm" (T8 root cases): rank 0's tensor must live in the plan's shared-memory window.
+ * On rank 0, for the side that holds the whole tensor (input_side = 1: the input of root_*,
+ * input_side = 0: the output of *_root), this returns rotation set `set` of the window, to be passed
+ * to redistribution_plan_exec. NULL on every other rank, side or method: allocate as usual. The plan
+ * owns the memory; do not free it. */
+elem_t *redistribution_plan_shared_buffer(const redistribution_plan *plan, int set,
+                                          int input_side);
 
 /* Deterministic values for standalone correctness checks. */
 void redistribution_fill_test_data(const redistribution_plan *plan,
