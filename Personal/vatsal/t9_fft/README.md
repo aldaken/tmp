@@ -117,7 +117,7 @@ reference only, no timing), and common.h's (`-N`, `--Nx/--Ny/--Nz`, `--iters`, `
 - **Block input/output:** the same decompositions with alltoallv only.
 
 That is 24 configurations per shape. Each one does 20 timed runs after 3 warm-ups, in 5 groups of 4.
-The first job also writes the P = 1 references (`/scratch/users/$USER/t9_ref`, 2 GiB per file, 12 files).
+The first job also writes the P = 1 references (`/cluster/home/$USER/t9_ref`, 2 GiB per file, 12 files).
 `DRY=1` prints the runs and the estimated GPU-hours.
 
 The sweep uses fewer runs than common.h's 100 + 20 and T11's 60 + 5, because of the budget: at P = 16

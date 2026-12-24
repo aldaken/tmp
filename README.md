@@ -42,7 +42,7 @@ rsync -avzCF . <name>@student-cluster.inf.ethz.ch:/home/<name>/dphpc
 ```bash
 ssh <name>@student-cluster.inf.ethz.ch
 cd dphpc/
-make <...> # compile
+source tools/env.sh && make -C Source
 ```
 3. submit the job
 ```bash

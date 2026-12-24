@@ -9,7 +9,7 @@
 #
 # Settings (environment variables, all optional). Export them BEFORE sourcing: in bash, `X=1 source ...`
 # sets X only while this file is read, so make would not see it afterwards.
-#   DPHPC_OPT       where tools/install.sh installed oneAPI (default: /scratch/users/$USER/opt)
+#   DPHPC_OPT       where tools/install.sh installed oneAPI (default: /cluster/home/$USER/opt)
 #   DPHPC_COMPILER  intel (default) or gcc
 #   DPHPC_QUIET=1   no summary line
 #   OMP_NUM_THREADS, MKL_NUM_THREADS   default 1 (the workplan's rule); set them before sourcing to
@@ -23,7 +23,7 @@ _dphpc_env_load() {
     # shellcheck source=tools/versions.sh
     source "${root}/tools/versions.sh"
 
-    opt=${DPHPC_OPT:-/scratch/users/${USER}/opt}
+    opt=${DPHPC_OPT:-/cluster/home/${USER}/opt}
     oneapi=${opt}/oneapi-${ONEAPI_VERSION}
     export DPHPC_OPT=${opt}
     export DPHPC_COMPILER=${DPHPC_COMPILER:-intel}
@@ -42,6 +42,12 @@ _dphpc_env_load() {
         echo "  Install it once: tools/install.sh download && sbatch tools/install.sh" >&2
         echo "  (or set DPHPC_OPT to the folder you installed into)" >&2
         return 1
+    fi
+
+    # Load Euler's Open MPI 4.1.6 and CMake (silently skip if not on an Lmod cluster)
+    if command -v module > /dev/null 2>&1; then
+        module purge > /dev/null 2>&1 || true
+        module load stack/2024-06 gcc/12.2.0 openmpi/4.1.6 cmake/3.27.7 || return 1
     fi
 
     # Intel's own scripts set PATH, LD_LIBRARY_PATH, CPATH, MKLROOT, ... in the order of Intel's

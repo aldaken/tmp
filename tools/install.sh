@@ -12,7 +12,7 @@
 #   tools/install.sh all          everything in one go
 #
 # Where it installs:
-#   DPHPC_OPT=/some/folder tools/install.sh ...    default: /scratch/users/$USER/opt
+#   DPHPC_OPT=/some/folder tools/install.sh ...    default: /cluster/home/$USER/opt
 #   oneapi-<version>/ (about 2.3 GB on the cluster; download 0.8 GB), heffte-<v>/, 2decomp-fft-<v>/,
 #   costa-<v>/ (small), sources in src/, build logs in logs/.
 #   Not in home: home has only 20 GiB. tools/env.sh must use the same DPHPC_OPT.
@@ -26,7 +26,7 @@
 # SHA-256 checksum. The packages come from Intel's public APT repository and are unpacked with
 # dpkg-deb, so no root and no installer are needed. tools/pin_oneapi.py writes the lock file;
 # run it only to move the whole team to another oneAPI version.
-#
+#   b
 # The script can be run again at any time: a finished install is never touched again,
 # and a download that is already there (with the right checksum) is not repeated.
 #
@@ -34,7 +34,6 @@
 # CPU of the 1080 Ti nodes, on any node). Do not add a GPU model here: --gpus=1080ti:1 cuts the
 # dphpc account from 4 CPUs to 2 (checked with sbatch --test-only, December 2026; see jobs/submit.sh).
 #SBATCH --job-name=dphpc-install
-#SBATCH --account=dphpc
 #SBATCH --ntasks=1
 #SBATCH --time=00:30:00
 #SBATCH --output=install-%j.log
@@ -49,7 +48,7 @@ REPO=${SLURM_SUBMIT_DIR:-$(cd "$(dirname "$0")/.." && pwd)}
 source "${REPO}/tools/versions.sh"
 REPO_URL=https://apt.repos.intel.com/oneapi
 LOCK=${REPO}/tools/oneapi-${ONEAPI_VERSION}.lock
-OPT=${DPHPC_OPT:-/scratch/users/${USER}/opt}
+OPT=${DPHPC_OPT:-/cluster/home/${USER}/opt}
 ONEAPI=${OPT}/oneapi-${ONEAPI_VERSION}      # the version is in the folder name, so two versions never mix
 DOWNLOADS=${OPT}/downloads/oneapi-${ONEAPI_VERSION}
 SOURCES=${OPT}/src
@@ -125,6 +124,7 @@ do_install() {
         return
     fi
     log "host=$(hostname) job=${SLURM_JOB_ID:-none}"
+    mkdir -p "${OPT}"
 
     # Unpack into a temporary folder and rename it only at the very end: a job that is killed
     # halfway leaves no install that looks complete.

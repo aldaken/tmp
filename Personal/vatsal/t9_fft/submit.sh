@@ -20,7 +20,7 @@
 #   BLOCK_METHODS  block runs        (default: alltoallv; empty = no block runs)
 #   ITERS/WARMUP/GROUP   timed runs, warm-up runs, runs per group (default 20 / 3 / 4: 5 groups of 4)
 #   JOBS           jobs to submit    (default 1)
-#   REF            folder of the P = 1 references (default /scratch/users/$USER/t9_ref)
+#   REF            folder of the P = 1 references (default /cluster/home/$USER/t9_ref)
 #   OUT            CSV folder        (default Results: T9.csv, T9_stages.csv, raw/T9.csv)
 #
 # Cost: dphpc_4gpu bills 4 GPU-hours per hour of job time. The estimate assumes, at 512^3 and P = 16,
@@ -38,7 +38,7 @@ ITERS=${ITERS:-20}
 WARMUP=${WARMUP:-3}
 GROUP=${GROUP:-4}
 JOBS=${JOBS:-1}
-REF=${REF:-/scratch/users/${USER}/t9_ref}
+REF=${REF:-/cluster/home/${USER}/t9_ref}
 OUT=${OUT:-Results}
 MAP_BY=halves; export MAP_BY
 (( P >= 2 && P <= 16 && (P % 2 == 0) )) || { echo "P=${P}: must be even, 2..16" >&2; exit 1; }

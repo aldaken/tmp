@@ -47,7 +47,7 @@ WARMUP=${WARMUP:-20}
 ITERS_BIG=${ITERS_BIG:-20}
 WARMUP_BIG=${WARMUP_BIG:-3}
 JOBS=${JOBS:-1}
-REF=${REF:-/scratch/users/${USER}/t9_ref}
+REF=${REF:-/cluster/home/${USER}/t9_ref}
 OUT=${OUT:-Results}
 MAP_BY=halves; export MAP_BY
 
