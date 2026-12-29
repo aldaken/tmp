@@ -1,5 +1,5 @@
 % -----------------------------------------------------------------
-% Results: several nodes (Euler)
+% Results: several nodes (Euler); all jobs of 2026-12-29 included
 % PROPOSED section: not in WRITING_PLAN.md yet, the team has to agree (scope and ~0.5 page)
 % Author: Vatsal      Reviewer: open      Budget: ~0.5 page
 % Labels: sec:vatsal-*, fig:vatsal-*, tab:vatsal-*
@@ -15,8 +15,8 @@ ranks are spread over more nodes?}
 We repeat the redistributions and the FFT for $512^3$ with $P = 16$ on 1, 2 and 4 nodes with two 64-core AMD EPYC 7763 each,
 connected by InfiniBand, with the same compiler, flags and Open MPI version. The CPUs differ from
 our cluster's, so we compare only ratios between the clusters, never times. Euler's nodes are shared with other users, and the same run often
-took about $2\times$ as long in one job as in another. We therefore compute every ratio within one job and report the median
-and the range over at least three jobs.
+took about $2\times$ as long in one job as in another. We therefore compute every ratio within one job, report the median
+and the range over 3--12 jobs, and claim a difference only if all jobs agree on its direction.
 
 \begin{figure}[t]
   \centering
@@ -25,35 +25,42 @@ and the range over at least three jobs.
     layout pairs). Dots: jobs; lines and numbers: medians.}\label{fig:vatsal-nodes}
 \end{figure}
 
-\observation{Across nodes, Isend/Irecv becomes 1.5$\times$ slower than Alltoallv, and the advantage of Alltoallw
+\observation{Across nodes, Isend/Irecv takes about 1.5$\times$ as long as Alltoallv, and the advantage of Alltoallw
 shrinks (Fig.~\ref{fig:vatsal-nodes}).}
-On one node, Euler confirms our results: Isend/Irecv is as fast as Alltoallv, and Alltoallw takes about half
-the time. Across nodes, Isend/Irecv is slower than Alltoallv in every job, and Alltoallw takes about 0.7 of
+On one node, Euler confirms our results: Alltoallv and Isend/Irecv are equally fast, and Alltoallw takes
+about half the time. Across nodes, Isend/Irecv is slower than Alltoallv in every job, and Alltoallw takes about 0.7 of
 Alltoallv's time. The choice between Alltoallv and Isend/Irecv, irrelevant on one node, matters across nodes.
 
-\observation{Spreading 16 ranks over four nodes instead of two is faster for every method and both FFTs, in every job
-(Table~\ref{tab:vatsal-nodes}).}
-For the redistributions, the likely reason is memory, not the network: packing, which sends nothing, speeds up as
-much (0.67), since fewer ranks share each node's caches and memory bandwidth.
-% UPDATE when the 6 pair2 jobs are in (jobs/EULER.md, "Shared nodes: what counts as a result"): the column
-% 1 -> 2 and the next sentence. Until then: 3 redist2 jobs, 3 fft2 jobs.
-From one node to two, only Isend/Irecv changes in the same direction in every job: it becomes slower. Slab FFTs remain faster than $4 \times 4$ pencil
-FFTs on every number of nodes, by 1.3--1.6$\times$ in the median.
+\observation{Spreading 16 ranks over two nodes instead of one speeds up our FFT with Alltoallv in every job; for the
+redistributions alone and for the FFT with Alltoallw, the jobs disagree (Table~\ref{tab:vatsal-nodes}).}
+Four nodes instead of two speed up the redistributions with every method, but we have only three jobs for this. The
+likely reason is memory, not the network: packing, which sends nothing, speeds up as much (0.67 with Alltoallv), since
+fewer ranks share each node's caches and memory bandwidth. For the FFT, only slabs with Alltoallv are faster in all six jobs.
+
+\observation{With Alltoallw, slab FFTs beat $4 \times 4$ pencil FFTs in every job on 1, 2 and 4 nodes, by
+1.3--1.4$\times$ in the median.}
+This confirms our single-node result (Section~\ref{sec:vatsal-fft}). With Alltoallv, slabs are also faster in the
+median, but on several nodes not in every job.
 
 \begin{table}[t]
   \centering
-  \caption{Runtime on more nodes relative to fewer, $512^3$ on 16 ranks: median [range] over 3 jobs.
-    Below 1: more nodes are faster.}\label{tab:vatsal-nodes}
+  \caption{Runtime on more nodes relative to fewer, $512^3$ on 16 ranks: median [range] over 6 jobs
+    ($^\dagger$: 3 jobs). Below 1: more nodes are faster. Bold: all jobs agree on the direction.}\label{tab:vatsal-nodes}
   \footnotesize\setlength{\tabcolsep}{4pt}
   \begin{tabular}{lcc}
     \hline
     & 1 $\to$ 2 nodes & 2 $\to$ 4 nodes \\
     \hline
-    Alltoallv            & 0.92 [0.81, 1.28] & 0.68 [0.54, 0.71] \\
-    Isend/Irecv          & 1.31 [1.12, 1.65] & 0.59 [0.58, 0.61] \\
-    Alltoallw            & 1.23 [0.97, 1.38] & 0.66 [0.59, 0.70] \\
-    slab FFT, Alltoallw  & 1.03 [0.76, 1.09] & 0.86 [0.78, 0.86] \\
-    pencil FFT, Alltoallw & 1.05 [0.74, 1.12] & 0.82 [0.71, 0.94] \\
+    \multicolumn{3}{l}{\emph{Redistribution}} \\
+    Alltoallv         & 0.79 [0.57, 1.23] & \textbf{0.68} [0.54, 0.71]$^\dagger$ \\
+    Isend/Irecv       & 1.29 [0.93, 1.86] & \textbf{0.59} [0.58, 0.61]$^\dagger$ \\
+    Alltoallw         & 1.31 [0.89, 1.60] & \textbf{0.66} [0.59, 0.70]$^\dagger$ \\
+    \hline
+    \multicolumn{3}{l}{\emph{FFT}} \\
+    slab, Alltoallv   & \textbf{0.74} [0.54, 0.93] & \textbf{0.77} [0.59, 0.88] \\
+    slab, Alltoallw   & 0.91 [0.73, 1.17] & 0.87 [0.71, 1.47] \\
+    pencil, Alltoallv & \textbf{0.74} [0.53, 0.94] & 0.73 [0.45, 1.33] \\
+    pencil, Alltoallw & 0.96 [0.67, 1.23] & 0.81 [0.74, 1.43] \\
     \hline
   \end{tabular}
 \end{table}

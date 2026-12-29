@@ -63,6 +63,7 @@ jobs/euler_submit.sh redist2           # submits 3 jobs, which run one after the
 | `micro` | 2 × 16 | ping-pong (same socket, across sockets, between nodes) and `copy_bw`: the model's α, β, γ |
 | `redist2` | 2 × 16 | redistribution, P = 16 on 1 and 2 nodes |
 | `pair2` | 2 × 16 | N = 512, P = 16 on 1 and 2 nodes, back to back, 6 short jobs spread over the day (`SPACING=3`) |
+| `pair4` | 4 × 8 | the same for 2 and 4 nodes, 6 short jobs (`SPACING=2`) |
 | `redist4` | 4 × 8 | redistribution, P = 8 on 1, 2, 4 nodes and P = 16 on 2, 4 nodes |
 | `fft2`, `fft4` | 2 × 16, 4 × 8 | T9's FFT at 512³, P = 16: slab and 4 × 4 pencils, M1 and M3 |
 
@@ -96,3 +97,20 @@ its jobs ran:
 3. **Flag:** a pair is flagged if the `copy_bw` runs directly before and after it differ by more than 25%. The main
    result uses all pairs; we also give it without the flagged ones and say so if the answer changes.
 4. Single cases are shown as they are. With 21 of them, about one in 32 would agree in all jobs by chance.
+
+### FFT repeats
+
+The first 3 `fft2` and 3 `fft4` jobs all ran between 02:05 and 02:30 in one night. So 6 more jobs of each are spread
+over a day, with the same runs (`OUT=Results/euler/repeat SPACING=2 REPEATS=6 jobs/euler_submit.sh fft2`, and `fft4`).
+Rules, written on 2026-12-29 before these jobs ran:
+
+1. One value per job: the geometric mean of forward and backward, for 2 / 1 nodes, 4 / 2 nodes and pencil / slab,
+   each with M1 and M3. A difference is reported only if all 6 new jobs are on the same side of 1.
+2. The first 3 jobs are shown next to them, but do not count towards the 6.
+
+### `pair4`: 2 against 4 nodes
+
+Redistribution on 2 against 4 nodes had only the 3 `redist4` jobs. All agreed that 4 nodes are faster, but so did the
+first 3 FFT jobs, and their repeats did not confirm it. So `pair4` measures it like `pair2`, with 6 new jobs. The rules
+of `pair2` apply unchanged, with `total_us`(4 nodes) / `total_us`(2 nodes); the `redist4` jobs are shown next to it, but
+do not count. Written on 2026-12-29, before the jobs ran.

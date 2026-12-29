@@ -20,7 +20,7 @@ HERE = Path(__file__).resolve().parent
 CASES = ["slab_zy", "slab_zx", "pencil_xy", "ypencil_zpencil", "block_xpencil", "block_zslab", "slab_xpencil"]
 ROWS = "S01 S03 S05 S07 S09 S11 P01 P03 P05 P11 P13 P15 B01 B03 B05 B07 B09 B11 X01 X02 X03".split()
 M = {"alltoallv": "M1", "p2p": "M2", "alltoallw": "M3"}
-FLAG = 1.25   # pair2: copy_bw before and after a pair may differ by this factor (rule 3 in jobs/EULER.md)
+FLAG = 1.25   # pair2, pair4: copy_bw before and after a pair may differ by this factor (rule 3 in jobs/EULER.md)
 
 
 def load(folder, grid=None):
@@ -71,7 +71,7 @@ def node_ratio(jobs, m, N, P, a, b, part="total", case=None, skip=()):
 
 
 def flagged(folder, jobs):
-    """pair2: the (job, case, method) whose copy_bw runs directly before and after differ by more than FLAG."""
+    """pair2, pair4: the (job, case, method) whose copy_bw runs directly before and after differ by more than FLAG."""
     probes = defaultdict(list)   # in file order = in time
     for r in csv.DictReader(open(Path(folder) / "copy_bw.csv")):
         probes[r["job"]].append(float(r["total_us"]))
@@ -86,12 +86,12 @@ def flagged(folder, jobs):
     return out
 
 
-def verdict(vals):
+def verdict(vals, below="2 nodes faster", above="2 nodes slower"):
     if len(vals) < 6:
         return f"only {len(vals)} jobs, the rule needs 6"
     if all(v < 1 for v in vals):
-        return "2 nodes faster"
-    return "2 nodes slower" if all(v > 1 for v in vals) else "no clear difference on shared nodes"
+        return below
+    return above if all(v > 1 for v in vals) else "no clear difference on shared nodes"
 
 
 def fft(folder):
@@ -132,10 +132,12 @@ def figure(series, path):
     for m, name, color, dx in (("M2", "Isend/Irecv", "#e07b28", -0.17), ("M3", "Alltoallw", "#2f7f88", 0.17)):
         for i, (_, jobs, n) in enumerate(series):
             v = sorted(method_ratio(jobs, m, 512, 16, n))
-            xs = [i + dx + 0.045 * (k - (len(v) - 1) / 2) for k in range(len(v))]
-            ax.plot(xs, v, "o", ms=4.2, mfc=color, mec="white", mew=0.6, zorder=3, label=name if i == 0 else None)
+            step = min(0.045, 0.26 / max(1, len(v) - 1))
+            xs = [i + dx + step * (k - (len(v) - 1) / 2) for k in range(len(v))]
+            ax.plot(xs, v, "o", ms=3.6, mfc=color, mec="white", mew=0.4, zorder=3, label=name if i == 0 else None)
             ax.plot([i + dx - 0.15, i + dx + 0.15], [median(v)] * 2, color=ink, lw=1.2, zorder=4)
-            ax.text(i + dx, max(v) + 0.05, f"{median(v):.2f}", ha="center", va="bottom", fontsize=7, color=ink)
+            y, va = (max(v) + 0.05, "bottom") if m == "M2" else (min(v) - 0.06, "top")   # clear of the line at 1
+            ax.text(i + dx, y, f"{median(v):.2f}", ha="center", va=va, fontsize=7, color=ink)
     ax.axhline(1, color=ink2, lw=1, ls=(0, (6, 4)), zorder=1)
     ax.axvline(0.5, color=grid, lw=0.8, zorder=0)
     ax.text(3.47, 1.02, "Alltoallv = 1", ha="right", va="bottom", fontsize=7, color=ink2)
@@ -162,22 +164,23 @@ def main():
     ap.add_argument("--out", type=Path)
     a = ap.parse_args()
     st = load(a.student, grid=("4", "4"))
-    e = {x: load(HERE / x) for x in ("bridge", "bridge/ob1", "redist2", "redist4", "pair2")}
-    one = {**e["bridge"], **e["redist2"]}   # the one-node runs at P = 16 with ucx
+    e = {x: load(HERE / x) for x in ("bridge", "bridge/ob1", "redist2", "redist4", "pair2", "pair4")}
+    one = {**e["bridge"], **e["redist2"], **e["pair2"]}   # the one-node runs at P = 16 with ucx
 
     print("# Method against M1, P = 16 (geometric mean over the 7 cases)\n")
     print("| N | method | student, 1 node | Euler, 1 node, student's MPI setup | Euler, 1 node, UCX | Euler, 2 nodes | Euler, 4 nodes |")
     print("|---|---|---|---|---|---|---|")
-    two = {**e["redist2"], **e["redist4"], **e["pair2"]}
+    two = {**e["redist2"], **e["redist4"], **e["pair2"], **e["pair4"]}
+    four = {**e["redist4"], **e["pair4"]}
     for N in (64, 256, 512):
         for m in ("M2", "M3"):
             print(f"| {N} | {m} | " + " | ".join(show(method_ratio(j, m, N, 16, n)) for j, n in
-                  ((st, 1), (e["bridge/ob1"], 1), (one, 1), (two, 2), (e["redist4"], 4))) + " |")
+                  ((st, 1), (e["bridge/ob1"], 1), (one, 1), (two, 2), (four, 4))) + " |")
 
     print("\n# M3 / M1 by case, N = 512, P = 16\n\n| case | student | Euler, 1 node, UCX | Euler, 2 nodes | Euler, 4 nodes |\n|---|---|---|---|---|")
     for c in CASES:
         print(f"| {c} | " + " | ".join(show(method_ratio(j, "M3", 512, 16, n, c)) for j, n in
-              ((st, 1), (one, 1), (two, 2), (e["redist4"], 4))) + " |")
+              ((st, 1), (one, 1), (two, 2), (four, 4))) + " |")
 
     print("\n# Strong scaling on one node: speedup from P = 1 (geometric mean over the 7 cases)\n\n| N | method | P | student | Euler |\n|---|---|---|---|---|")
     for N in (256, 512):
@@ -197,7 +200,7 @@ def main():
 
     print("\n# More nodes, same P: time ratio (geometric mean over the 7 cases)\n")
     print("| jobs | N | P | nodes | method | total | exchange | pack (M3 has none) |\n|---|---|---|---|---|---|---|---|")
-    for x, P, lay in (("redist2", 16, [(1, 2)]), ("pair2", 16, [(1, 2)]), ("redist4", 8, [(1, 2), (2, 4), (1, 4)]), ("redist4", 16, [(2, 4)])):
+    for x, P, lay in (("redist2", 16, [(1, 2)]), ("pair2", 16, [(1, 2)]), ("redist4", 8, [(1, 2), (2, 4), (1, 4)]), ("redist4", 16, [(2, 4)]), ("pair4", 16, [(2, 4)])):
         for N in (64, 256, 512):
             for u, v in lay:
                 for m in ("M1", "M2", "M3"):
@@ -208,36 +211,51 @@ def main():
                         print(f"| {x} | {N} | {P} | {u}→{v} | {m} | {show(list(t.values()))} {side}, {len(t)} jobs | "
                               f"{show(list(node_ratio(e[x], m, N, P, u, v, 'exchange').values()))} | {show(list(pk.values()))} |")
 
-    if e["pair2"]:
-        bad = flagged(HERE / "pair2", e["pair2"])
-        print(f"\n# pair2: 1 against 2 nodes, N = 512, P = 16, by the rules of jobs/EULER.md\n\n{len(bad)} of "
-              f"{21 * len(e['pair2'])} pairs flagged (copy_bw before and after differ by more than {FLAG - 1:.0%}).\n")
-        print("| method | total, 2 nodes / 1 node | every job | result | without flagged pairs | result | redist2, for comparison |\n|---|---|---|---|---|---|---|")
+    for x, old, u, v in (("pair2", "redist2", 1, 2), ("pair4", "redist4", 2, 4)):
+        if not e[x]:
+            continue
+        bad = flagged(HERE / x, e[x])
+        print(f"\n# {x}: {u} against {v} nodes, N = 512, P = 16, by the rules of jobs/EULER.md\n\n{len(bad)} of "
+              f"{21 * len(e[x])} pairs flagged (copy_bw before and after differ by more than {FLAG - 1:.0%}).\n")
+        print(f"| method | total, {v} nodes / {u} node{'s' * (u > 1)} | every job | result | without flagged pairs | result | {old}, for comparison |\n|---|---|---|---|---|---|---|")
+        words = (f"{v} nodes faster", f"{v} nodes slower")
         for m in ("M1", "M2", "M3"):
-            v = list(node_ratio(e["pair2"], m, 512, 16, 1, 2).values())
-            w = list(node_ratio(e["pair2"], m, 512, 16, 1, 2, skip=bad).values()) if bad else v
-            print(f"| {m} | {show(v)} | {' '.join(f'{x:.2f}' for x in v)} | {verdict(v)} | {show(w)} | {verdict(w)} | "
-                  f"{show(list(node_ratio(e['redist2'], m, 512, 16, 1, 2).values()))} |")
+            y = list(node_ratio(e[x], m, 512, 16, u, v).values())
+            w = list(node_ratio(e[x], m, 512, 16, u, v, skip=bad).values()) if bad else y
+            print(f"| {m} | {show(y)} | {' '.join(f'{k:.2f}' for k in y)} | {verdict(y, *words)} | {show(w)} | {verdict(w, *words)} | "
+                  f"{show(list(node_ratio(e[old], m, 512, 16, u, v).values()))} |")
         print("\n| case | M1 | M2 | M3 |\n|---|---|---|---|")
         for c in CASES:
-            print(f"| {c} | " + " | ".join(show(list(node_ratio(e["pair2"], m, 512, 16, 1, 2, case=c).values())) for m in ("M1", "M2", "M3")) + " |")
+            print(f"| {c} | " + " | ".join(show(list(node_ratio(e[x], m, 512, 16, u, v, case=c).values())) for m in ("M1", "M2", "M3")) + " |")
 
-    print("\n# FFT 512³, P = 16 (geometric mean of forward and backward)\n\n| ratio | student, 1 node | Euler, 1 node | Euler, 2 nodes | Euler, 4 nodes |\n|---|---|---|---|---|")
-    fs, f2, f4 = fft(a.student), fft(HERE / "fft2"), fft(HERE / "fft4")
+    fs = fft(a.student)
+    first, new = ((fft(HERE / d / "fft2"), fft(HERE / d / "fft4")) for d in (".", "repeat"))
     S, Q = "fft_slab", "fft_pencil"
-    for name, n, d in (("M3 / M1, slab", (S, "M3"), (S, "M1")), ("M3 / M1, pencil 4×4", (Q, "M3"), (Q, "M1")),
-                       ("pencil / slab, M1", (Q, "M1"), (S, "M1")), ("pencil / slab, M3", (Q, "M3"), (S, "M3"))):
-        print(f"| {name} | " + " | ".join(show(v) for v in (
-            fft_ratio(fs, n + (1,), d + (1,)), fft_ratio(f2, n + (1,), d + (1,)),
-            fft_ratio(f2, n + (2,), d + (2,)) + fft_ratio(f4, n + (2,), d + (2,)), fft_ratio(f4, n + (4,), d + (4,)))) + " |")
-    print("\n| FFT | 1→2 nodes | 2→4 nodes |\n|---|---|---|")
-    for name, c in (("slab", S), ("pencil 4×4", Q)):
-        for m in ("M1", "M3"):
-            print(f"| {name}, {m} | {show(fft_ratio(f2, (c, m, 2), (c, m, 1)))} | {show(fft_ratio(f4, (c, m, 4), (c, m, 2)))} |")
+    print("\n# FFT 512³, P = 16, by the rules of jobs/EULER.md (geometric mean of forward and backward)\n")
+    print("The result counts the 6 new jobs only; the first 3 jobs are shown for comparison.\n")
+    print("| FFT | nodes | total, more / fewer nodes | every job | result | first 3 jobs |\n|---|---|---|---|---|---|")
+    for i, (u, v) in enumerate(((1, 2), (2, 4))):
+        for name, c in (("slab", S), ("pencil 4×4", Q)):
+            for m in ("M1", "M3"):
+                x, y = (fft_ratio(d[i], (c, m, v), (c, m, u)) for d in (new, first))
+                print(f"| {name}, {m} | {u}→{v} | {show(x)} | {' '.join(f'{k:.2f}' for k in x)} | "
+                      f"{verdict(x, f'{v} nodes faster', f'{v} nodes slower')} | {show(y)} |")
+    for title, pairs, words in (
+            ("pencil / slab", [("M1", (Q, "M1"), (S, "M1")), ("M3", (Q, "M3"), (S, "M3"))], ("pencil faster", "slab faster")),
+            ("M3 / M1", [("slab", (S, "M3"), (S, "M1")), ("pencil 4×4", (Q, "M3"), (Q, "M1"))], ("M3 faster", "M1 faster"))):
+        if title == "M3 / M1":
+            print("\nM3 / M1 was not part of the rules written beforehand; same criterion, for context only.")
+        print(f"\n| {title} | jobs | nodes | ratio | every job | result | first 3 jobs |\n|---|---|---|---|---|---|---|")
+        for name, n, d in pairs:
+            print(f"| {name} | student | 1 | {show(fft_ratio(fs, n + (1,), d + (1,)))} | | | |")
+            for i, k in ((0, 1), (0, 2), (1, 2), (1, 4)):
+                x, y = (fft_ratio(t[i], n + (k,), d + (k,)) for t in (new, first))
+                print(f"| {name} | fft{2 * i + 2} | {k} | {show(x)} | {' '.join(f'{z:.2f}' for z in x)} | "
+                      f"{verdict(x, *words)} | {show(y)} |")
 
     if a.out:
         figure([("student cluster\n1 node", st, 1), ("Euler\n1 node", one, 1), ("Euler\n2 nodes", two, 2),
-                ("Euler\n4 nodes", e["redist4"], 4)], a.out / "methods_nodes.pdf")
+                ("Euler\n4 nodes", four, 4)], a.out / "methods_nodes.pdf")
 
 
 if __name__ == "__main__":

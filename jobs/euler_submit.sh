@@ -13,11 +13,12 @@
 #   redist2  2 x 16   redistribution, P = 16 on 1 and 2 nodes
 #   pair2    2 x 16   N = 512 only, P = 16 on 1 and 2 nodes back to back, copy_bw on both nodes between all pairs;
 #                     short jobs, spread over the day: SPACING=3 starts them 3 hours apart
+#   pair4    4 x 8    the same as pair2 for 2 against 4 nodes, P = 16
 #   redist4  4 x 8    redistribution, P = 8 on 1, 2 and 4 nodes, P = 16 on 2 and 4 nodes
 #   fft2     2 x 16   T9's FFT at 512^3, P = 16 on 1 and 2 nodes
 #   fft4     4 x 8    T9's FFT at 512^3, P = 16 on 2 and 4 nodes
 #
-# Settings: CASES, METHODS (M1 M2 M3), NS, REPEATS (jobs per experiment: 3; check: 1; pair2: 6), OUT (Results/euler),
+# Settings: CASES, METHODS (M1 M2 M3), NS, REPEATS (jobs per experiment: 3; check: 1; pair2, pair4: 6), OUT (Results/euler),
 #           SPACING (hours between the earliest starts of the jobs: 0)
 # Results: OUT/<experiment>/<row>.csv and raw/<row>.csv, in common.h's format; never mixed with the
 # student cluster's. Jobs of one experiment run one after the other (they append to the same files).
@@ -85,15 +86,15 @@ copy_sweep() {
         add copy_bw "${l%,*}" halves ucx "${l#*,}" "${N}" 40 microbenchmarks/copy_bw -N "${N}" --rot-k "$(rot_k "${N}")"
     done; done
 }
-# 1 and 2 nodes back to back for every case and method. The probe (16 ranks on each of the two nodes copy
+# Two node counts back to back for every case and method. The probe (32 ranks on all nodes of the job copy
 # memory) runs before and after every pair and shows whether other users' load changed in between. The
 # layout that runs first alternates from pair to pair; the backwards list of every second job swaps it.
-pair_sweep() {
+pair_sweep() {   # FEWER MORE (nodes)
     local c m l i=0 order
-    probe() { add copy_bw 2 halves ucx 32 512 10 microbenchmarks/copy_bw -N 512 --rot-k 1; }
+    probe() { add copy_bw "${nodes}" halves ucx 32 512 10 microbenchmarks/copy_bw -N 512 --rot-k 1; }
     probe
     for c in ${CASES}; do for m in ${METHODS}; do
-        if (( i % 2 )); then order="2 1"; else order="1 2"; fi
+        if (( i % 2 )); then order="$2 $1"; else order="$1 $2"; fi
         for l in ${order}; do redist "${l}" ucx 16 512; done
         probe
         i=$(( i + 1 ))
@@ -146,11 +147,12 @@ case ${EXP} in
         add pingpong 1 halves  ob1 2 pingpong 120 microbenchmarks/pingpong
         copy_sweep "1,1 1,4 1,8 1,16 2,8 2,16" ;;
     redist2) nodes=2 cores=16; redist_sweep "1,16 2,16"; copy_sweep "1,16 2,16" ;;
-    pair2)   nodes=2 cores=16 REPEATS_DEFAULT=6; pair_sweep ;;
+    pair2)   nodes=2 cores=16 REPEATS_DEFAULT=6; pair_sweep 1 2 ;;
+    pair4)   nodes=4 cores=8  REPEATS_DEFAULT=6; pair_sweep 2 4 ;;
     redist4) nodes=4 cores=8;  redist_sweep "1,8 2,8 4,8 2,16 4,16"; copy_sweep "1,8 2,8 4,8 2,16 4,16" ;;
     fft2)    nodes=2 cores=16; fft_sweep "1,16 2,16" ;;
     fft4)    nodes=4 cores=8;  fft_sweep "2,16 4,16" ;;
-    *) sed -n '2,29p' "$0"; exit 1 ;;
+    *) sed -n '2,26p' "$0"; exit 1 ;;
 esac
 REPEATS=${REPEATS:-${REPEATS_DEFAULT}}
 
