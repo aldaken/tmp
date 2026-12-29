@@ -7,15 +7,15 @@
 % -----------------------------------------------------------------
 \subsection{Do the Results Hold Across Nodes?}\label{sec:vatsal-multinode}
 
-Our cluster allows only one node per job. In this section, we use ETH's Euler cluster to answer two key questions:
-(1) \emph{Does the ranking of the methods change between nodes?} and (2) \emph{What happens when the same
-ranks are spread over more nodes?}
+All results so far come from a single node, the most our cluster allows per job. In this section, we use ETH's Euler
+cluster to answer two key questions: (1) \emph{Does the ranking of the methods change between nodes?} and
+(2) \emph{Does the FFT get faster when the same ranks are spread over more nodes?}
 
 \mypar{Methodology}
-We repeat the redistributions and the FFT for $512^3$ with $P = 16$ on 1, 2 and 4 nodes with two 64-core AMD EPYC 7763 each,
-connected by InfiniBand, with the same compiler, flags and Open MPI version. The CPUs differ from
-our cluster's, so we compare only ratios between the clusters, never times. Euler's nodes are shared with other users, and the same run often
-took about $2\times$ as long in one job as in another. We therefore compute every ratio within one job, report the median
+We repeat the redistributions and the FFT for $512^3$ with $P = 16$ on 1, 2 and 4 nodes, each with two 64-core AMD EPYC
+7763, connected by InfiniBand. Compiler, flags and Open MPI version are the same, but the CPUs differ, so we
+compare only ratios between the clusters, never times. Euler's nodes are shared with other users, and run times often
+differ by $2\times$ between jobs. We therefore compute every ratio within one job, report the median
 and the range over 3--12 jobs, and claim a difference only if all jobs agree on its direction.
 
 \begin{figure}[t]
@@ -28,19 +28,20 @@ and the range over 3--12 jobs, and claim a difference only if all jobs agree on 
 \observation{Across nodes, Isend/Irecv takes about 1.5$\times$ as long as Alltoallv, and the advantage of Alltoallw
 shrinks (Fig.~\ref{fig:vatsal-nodes}).}
 On one node, Euler confirms our results: Alltoallv and Isend/Irecv are equally fast, and Alltoallw takes
-about half the time. Across nodes, Isend/Irecv is slower than Alltoallv in every job, and Alltoallw takes about 0.7 of
-Alltoallv's time. The choice between Alltoallv and Isend/Irecv, irrelevant on one node, matters across nodes.
+about half the time. Across nodes, Alltoallw still takes only about 0.7 of Alltoallv's time, but Isend/Irecv is
+slower than Alltoallv in every job. The choice between these two, irrelevant on one node, now matters.
 
-\observation{Spreading 16 ranks over two nodes instead of one speeds up our FFT with Alltoallv in every job; for the
-redistributions alone and for the FFT with Alltoallw, the jobs disagree (Table~\ref{tab:vatsal-nodes}).}
-Four nodes instead of two speed up the redistributions with every method, but we have only three jobs for this. The
-likely reason is memory, not the network: packing, which sends nothing, speeds up as much (0.67 with Alltoallv), since
-fewer ranks share each node's caches and memory bandwidth. For the FFT, only slabs with Alltoallv are faster in all six jobs.
+\observation{Spreading the 16 ranks over more nodes speeds up the FFT reliably only with Alltoallv
+(Table~\ref{tab:vatsal-nodes}).}
+From one node to two, both FFTs with Alltoallv get faster in every job (0.74), and from two to four, the slab FFT does
+again (0.77). With Alltoallw, the jobs disagree. For the redistributions alone, the jobs disagree from one node to two,
+but all three jobs are faster on four nodes than on two. The likely reason is memory, not the network: packing, which sends nothing,
+speeds up as much (0.67 with Alltoallv), since fewer ranks share each node's caches and memory bandwidth.
 
 \observation{With Alltoallw, slab FFTs beat $4 \times 4$ pencil FFTs in every job on 1, 2 and 4 nodes, by
 1.3--1.4$\times$ in the median.}
 This confirms our single-node result (Section~\ref{sec:vatsal-fft}). With Alltoallv, slabs are also faster in the
-median, but on several nodes not in every job.
+median, but not in every job.
 
 \begin{table}[t]
   \centering
@@ -65,4 +66,5 @@ median, but on several nodes not in every job.
   \end{tabular}
 \end{table}
 
-\takeaway{For $512^3$, slabs and Alltoallw remain a good choice on up to four nodes, although Alltoallw gains less than on one node. Avoid Isend/Irecv across nodes.}
+\takeaway{Slabs and Alltoallw remain a good choice on up to four nodes, but spreading the same ranks over more nodes
+does not reliably make this FFT faster. Avoid Isend/Irecv across nodes.}

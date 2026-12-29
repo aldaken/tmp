@@ -8,18 +8,17 @@
 % -----------------------------------------------------------------
 \subsection{Our 3D FFT}\label{sec:vatsal-fft}
 
-In this section, we build a complete 3D FFT from our redistributions
-(Section~\ref{sec:djordje-method}). We aim to answer two key questions: (1) \emph{Which decomposition and
-which redistribution method give the fastest FFT?} and (2) \emph{How does it perform compared to an FFT on
-a single rank?}
+The previous sections measure redistributions on their own. We now build a complete 3D FFT from them and aim to answer two
+key questions: (1) \emph{Which decomposition and which redistribution method give the fastest FFT?} and (2) \emph{How
+does it perform compared to an FFT on a single rank?}
 
 \mypar{Methodology}
-The local FFTs use oneMKL with one thread per rank. We execute forward and backward FFTs on $P = 16$ ranks for
-three tensor shapes with $2^{27}$ elements each: $512^3$, $2048 \times 256 \times 256$ and $1024 \times 1024 \times 128$.
-We run each as a slab FFT and as a pencil FFT on all five process grids from $1 \times 16$ to $16 \times 1$, with
-Alltoallv, Isend/Irecv and Alltoallw. Before timing, we verify every configuration: a plane wave must
-transform into a single peak, and the round trip must return the input. Because of our compute budget, we time 20 FFTs after 3
-warm-up runs, in two jobs for $512^3$ and in one for the other shapes. Fig.~\ref{fig:vatsal-fft} shows the results.
+We execute forward and backward FFTs on $P = 16$ ranks for three tensor shapes with $2^{27}$ elements each:
+$512^3$, $2048 \times 256 \times 256$ and $1024 \times 1024 \times 128$. We run each as a slab FFT and as a pencil FFT on all
+five process grids from $1 \times 16$ to $16 \times 1$, with Alltoallv, Isend/Irecv and Alltoallw. The local FFTs use
+oneMKL with one thread per rank. We check the result of every configuration, then time 20 FFTs after 3
+warm-up runs (fewer than for single redistributions, because of our compute budget), in two jobs for $512^3$ and in one for
+the other shapes. Fig.~\ref{fig:vatsal-fft} shows the results.
 
 \begin{figure}[t]
   \centering
@@ -30,9 +29,10 @@ warm-up runs, in two jobs for $512^3$ and in one for the other shapes. Fig.~\ref
 
 \observation{The slab FFT with Alltoallw is the fastest configuration for every shape and in both directions
 (514--593\,ms).}
-Even on its best grid, the pencil FFT takes 4--9\% longer. It redistributes the tensor twice: for $512^3$
-with Alltoallv, redistribution takes 36--41\% of the time in the slab FFT, but 48--59\% in the
-pencil FFT. The process grid matters little: the grids differ by less than 10\%, and none is the fastest for every shape.
+Even on its best grid, the pencil FFT takes 4--9\% longer with Alltoallw and 19--34\% longer with Alltoallv, because it
+redistributes the tensor twice. For $512^3$ with Alltoallv, redistribution takes 36--41\% of the time in the slab
+FFT, but 48--59\% in the pencil FFT. The process grid is secondary: with Alltoallw, the grids differ by less than 10\%,
+and none is the fastest for every shape.
 
 \observation{Alltoallw reduces runtime by 16--19\% for slabs and by 24--38\% for pencils compared with
 Alltoallv, while Isend/Irecv brings no clear gain.}
@@ -42,9 +42,7 @@ gain more because they redistribute twice.
 
 \observation{Our FFT is 7.1--9.5$\times$ faster than oneMKL on one thread, but takes 1.02--1.32$\times$ as
 long as oneMKL with 16 threads in a single process.}
-Both use the same 16 cores, but threads share one address space and need no messages. Within one node, a distributed FFT
-is therefore the right choice for programs that already distribute their data over ranks, not a faster replacement for
-threads.
+Both use the same 16 cores, but threads share one address space and need no messages. Within one node, a distributed
+FFT therefore suits programs whose data is already distributed; it does not replace threads.
 
-\takeaway{On a single node, use slabs and Alltoallw. The number of redistributions and the method matter far more than the
-shape of the process grid.}
+\takeaway{On a single node, use slabs and Alltoallw: one redistribution instead of two, and no explicit packing.}

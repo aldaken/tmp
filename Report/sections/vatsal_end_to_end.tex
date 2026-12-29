@@ -6,8 +6,8 @@
 % -----------------------------------------------------------------
 \subsection{Data on One Rank: Worth Distributing?}\label{sec:vatsal-root}
 
-Rank 0 now holds the whole tensor and needs the result back. \emph{From which size does it pay off to
-distribute the data, run our FFT and collect the result?}
+Our FFT so far starts from distributed data. Now rank 0 holds the whole tensor and needs the result back. \emph{From
+which size does it pay off to distribute the data, run our FFT and collect the result?}
 
 \mypar{Methodology}
 We run the FFTs of Section~\ref{sec:vatsal-fft} with Alltoallw on $N^3$ tensors, $N = 16$--$512$,
@@ -39,8 +39,8 @@ Table~\ref{tab:vatsal-root} shows the results.
 7.6$\times$ faster; with Alltoallv, it pays off only from $N = 128$ and reaches 1.8$\times$.}
 With Alltoallv, rank 0 packs and sends all data alone, so distributing and collecting take 50--80\% of the
 time at the largest $N$. With shared memory, all ranks copy in parallel, and the share drops to 20--30\%. From $N = 64$ on,
-the direct route is faster (644 against 850\,ms at $N = 512$, $P = 16$), because the extra redistribution costs more than the
-contiguous copies save. Pencil FFTs follow the same pattern but are slower in almost every case.
+the direct route is faster (644 against 850\,ms at $N = 512$, $P = 16$), because the extra redistribution costs more than
+the contiguous copies save. Pencil FFTs behave alike but are slower in almost every case.
 
 \observation{Distributing never beats oneMKL with 16 threads: the best case takes 644\,ms against
 449\,ms.}
