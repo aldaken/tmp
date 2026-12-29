@@ -1,0 +1,15 @@
+B05,block_xpencil,alltoallw,64,8,0,0.130,522.332,0.110,522.542
+B05,block_xpencil,alltoallw,64,8,1,0.270,519.277,0.290,519.507
+B05,block_xpencil,alltoallw,64,8,2,0.230,516.311,0.160,516.571
+B05,block_xpencil,alltoallw,64,8,3,0.260,560.184,0.100,560.534
+B05,block_xpencil,alltoallw,64,8,4,0.150,485.192,0.220,485.353
+B05,block_xpencil,alltoallw,64,8,0,0.061,123.302,0.181,123.472
+B05,block_xpencil,alltoallw,64,8,1,0.050,122.281,0.140,122.400
+B05,block_xpencil,alltoallw,64,8,2,0.111,123.542,0.090,123.723
+B05,block_xpencil,alltoallw,64,8,3,0.081,121.288,0.100,121.438
+B05,block_xpencil,alltoallw,64,8,4,0.150,124.143,0.080,124.274
+B05,block_xpencil,alltoallw,64,16,0,0.180,150.522,0.150,150.713
+B05,block_xpencil,alltoallw,64,16,1,0.260,169.388,0.190,169.579
+B05,block_xpencil,alltoallw,64,16,2,0.180,131.316,0.180,131.436
+B05,block_xpencil,alltoallw,64,16,3,0.280,315.302,0.121,315.412
+B05,block_xpencil,alltoallw,64,16,4,0.060,120.326,0.261,120.486

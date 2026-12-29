@@ -1,0 +1,15 @@
+P15,ypencil_zpencil,alltoallw,64,8,0,0.401,1309.453,0.100,1309.613
+P15,ypencil_zpencil,alltoallw,64,8,1,0.301,1159.721,0.130,1160.082
+P15,ypencil_zpencil,alltoallw,64,8,2,0.230,704.676,0.090,704.816
+P15,ypencil_zpencil,alltoallw,64,8,3,0.230,679.388,0.090,679.648
+P15,ypencil_zpencil,alltoallw,64,8,4,0.241,641.756,0.091,641.948
+P15,ypencil_zpencil,alltoallw,64,8,0,0.120,217.839,0.381,217.959
+P15,ypencil_zpencil,alltoallw,64,8,1,0.051,197.871,0.160,197.991
+P15,ypencil_zpencil,alltoallw,64,8,2,0.051,194.985,0.100,195.096
+P15,ypencil_zpencil,alltoallw,64,8,3,0.100,183.153,0.090,183.264
+P15,ypencil_zpencil,alltoallw,64,8,4,0.050,181.881,0.080,181.982
+P15,ypencil_zpencil,alltoallw,64,16,0,0.330,214.102,0.190,214.242
+P15,ypencil_zpencil,alltoallw,64,16,1,0.270,210.936,0.180,211.086
+P15,ypencil_zpencil,alltoallw,64,16,2,0.401,216.316,0.110,216.476
+P15,ypencil_zpencil,alltoallw,64,16,3,0.290,204.012,0.120,204.152
+P15,ypencil_zpencil,alltoallw,64,16,4,0.120,190.437,0.260,190.557

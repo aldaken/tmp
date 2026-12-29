@@ -1,0 +1,72 @@
+% -----------------------------------------------------------------
+% Background: 3D FFT, layouts, slabs and pencils
+% Author: Vatsal      Reviewer: Maximilian      Budget: ~0.75 page
+% Labels: sec:vatsal-*, fig:vatsal-*, tab:vatsal-*, eq:vatsal-*
+% -----------------------------------------------------------------
+\section{Background: Distributed 3D FFTs}\label{sec:vatsal-background}
+
+This section defines the 3D FFT, the layouts that divide a tensor over $P$ ranks, and the two common ways
+to compute the FFT on them, slabs and pencils, with the communication each one needs.
+
+\mypar{3D DFT}
+For a complex tensor $x \in \C^{N_x \times N_y \times N_z}$ the forward 3D DFT is
+\begin{equation}\label{eq:vatsal-dft3}
+  y_{k_x k_y k_z} = \sum_{n_z=0}^{N_z-1} \sum_{n_y=0}^{N_y-1} \sum_{n_x=0}^{N_x-1}
+    x_{n_x n_y n_z}\,
+    \omega_{N_x}^{k_x n_x}\, \omega_{N_y}^{k_y n_y}\, \omega_{N_z}^{k_z n_z}
+\end{equation}
+with $\omega_n = e^{-2\pi i/n}$; the backward DFT uses $\omega_n^{-1}$, and neither is scaled. The sums
+separate into 1D DFTs along every line in $x$, then in $y$, then in $z$, in any order. With a fast
+Fourier transform (FFT)~\cite{Cooley:65} for each line, the whole transform of $N = N_x N_y N_z$ elements
+costs about $5N\log_2 N$ floating-point operations. We store double-precision complex numbers (16\,B)
+with $x$ varying fastest, then $y$, then $z$. Lines in $x$ are therefore contiguous, while lines in $y$
+and $z$ have strides $N_x$ and $N_xN_y$.
+
+\mypar{Layouts}
+Every rank owns one box of the tensor. \emph{Slabs} split one axis into $P$ parts (z-slabs split $z$).
+\emph{Pencils} split two axes over a $p_r \times p_c$ process grid with $p_r p_c = P$; an x-pencil holds
+whole lines in $x$. \emph{Blocks} split all three axes. An FFT along an axis needs that axis complete on
+one rank: slabs keep two axes complete, pencils one, and blocks none. In return, slabs limit the number
+of ranks to $P \le n$ for an $n^3$ cube, pencils only to $P \le n^2$.
+
+\mypar{Redistribution}
+A redistribution moves the tensor from one layout to another. Every rank intersects its box with the boxes
+of the other layout and exchanges the overlapping parts. Let $V = 16N/P$ bytes be one rank's share. A
+redistribution between two slab layouts, or between two pencil layouts, within a group of $g$ ranks keeps
+$V/g$ on the rank and sends $(1-1/g)V$ in $g-1$ messages of $V/g$ each. Section~\ref{sec:djordje-method} describes how we pack and send these
+messages.
+
+\mypar{Slab and pencil FFTs}
+A slab FFT computes 2D FFTs in $x$ and $y$ on z-slabs, redistributes to y-slabs among all $P$ ranks, and
+computes the FFTs in $z$. A pencil FFT computes the FFTs in $x$, redistributes to y-pencils among $p_r$
+ranks, computes in $y$, redistributes to z-pencils among $p_c$ ranks, and computes in
+$z$~\cite{Pekurovsky:12,Li:10}. Both end in a different layout from the one they started in, and the
+backward FFT runs the same steps in reverse, as in the libraries~\cite{Ayala:20,Li:10}.
+
+The two trade data volume against the number of partners (Table~\ref{tab:vatsal-volume}). Per rank, a
+slab FFT sends $(1-1/P)V$ to $P-1$ partners. A pencil FFT sends $(1-1/p_r)V + (1-1/p_c)V$, up to almost
+twice as much, but to only $(p_r-1)+(p_c-1)$ partners. The number of operations is the same; only the strides of the
+local FFTs differ.
+
+\begin{table}[t]
+  \centering
+  \caption{Data each rank sends in one distributed 3D FFT at $P = 16$, as a fraction of its share $V$, and
+    the number of partners.}\label{tab:vatsal-volume}
+  \footnotesize
+  \begin{tabular}{lccc}
+    \hline
+    decomposition & redistributions & data sent & partners \\
+    \hline
+    slab                              & 1 & $0.94\,V$ & 15 \\
+    pencil $1 \times 16$, $16 \times 1$ & 2 & $0.94\,V$ & 15 \\
+    pencil $2 \times 8$, $8 \times 2$ & 2 & $1.38\,V$ & 8 \\
+    pencil $4 \times 4$               & 2 & $1.50\,V$ & 6 \\
+    \hline
+  \end{tabular}
+\end{table}
+
+\mypar{Data on one rank}
+Often one rank holds the whole tensor, because it was read from a file or produced by a serial part of the
+code, and needs the result again. A distributed FFT must then send $(1-1/P)$ of the tensor out from that
+rank and collect as much at the end. Both steps go through the memory of one rank, so
+distributing pays off only if it saves more time in the FFT than these two steps cost.

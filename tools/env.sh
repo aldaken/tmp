@@ -9,7 +9,8 @@
 #
 # Settings (environment variables, all optional). Export them BEFORE sourcing: in bash, `X=1 source ...`
 # sets X only while this file is read, so make would not see it afterwards.
-#   DPHPC_OPT       where tools/install.sh installed oneAPI (default: /cluster/home/$USER/opt)
+#   DPHPC_OPT       where tools/install.sh installed oneAPI (default: opt/ in tools/site.sh's
+#                   DPHPC_BASE: /scratch/users/$USER on the student cluster, /cluster/home/$USER on Euler)
 #   DPHPC_COMPILER  intel (default) or gcc
 #   DPHPC_QUIET=1   no summary line
 #   OMP_NUM_THREADS, MKL_NUM_THREADS   default 1 (the workplan's rule); set them before sourcing to
@@ -22,8 +23,10 @@ _dphpc_env_load() {
     root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
     # shellcheck source=tools/versions.sh
     source "${root}/tools/versions.sh"
+    # shellcheck source=tools/site.sh
+    source "${root}/tools/site.sh" || return 1
 
-    opt=${DPHPC_OPT:-/cluster/home/${USER}/opt}
+    opt=${DPHPC_OPT:-${DPHPC_BASE}/opt}
     oneapi=${opt}/oneapi-${ONEAPI_VERSION}
     export DPHPC_OPT=${opt}
     export DPHPC_COMPILER=${DPHPC_COMPILER:-intel}
@@ -44,10 +47,17 @@ _dphpc_env_load() {
         return 1
     fi
 
-    # Load Euler's Open MPI 4.1.6 and CMake (silently skip if not on an Lmod cluster)
-    if command -v module > /dev/null 2>&1; then
-        module purge > /dev/null 2>&1 || true
-        module load stack/2024-06 gcc/12.2.0 openmpi/4.1.6 cmake/3.27.7 || return 1
+    # Euler: Open MPI 4.1.6 (the student cluster's version) and CMake come from modules. Only once: a
+    # second `module purge` would drop them from PATH while Intel's scripts below are skipped.
+    if [[ ${DPHPC_SITE} == euler && ${_DPHPC_ENV_DONE:-} != "${DPHPC_COMPILER}:${oneapi}" ]]; then
+        # a non-interactive shell (nohup, some job shells) may not have the module command yet
+        command -v module > /dev/null 2>&1 || source /etc/profile > /dev/null 2>&1
+        module purge > /dev/null 2>&1
+        module load stack/2024-06 gcc/12.2.0 openmpi/4.1.6 cmake/3.27.7 > /dev/null 2>&1
+        if ! command -v mpicc > /dev/null; then
+            echo "tools/env.sh: could not load Euler's modules (stack/2024-06 gcc/12.2.0 openmpi/4.1.6)" >&2
+            return 1
+        fi
     fi
 
     # Intel's own scripts set PATH, LD_LIBRARY_PATH, CPATH, MKLROOT, ... in the order of Intel's

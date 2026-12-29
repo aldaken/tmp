@@ -14,8 +14,8 @@
  * One timed run = `inner` round trips (enough to be well above the timer resolution for small
  * messages); its time is the one-way time per message, (round-trip time) / 2. Every run is timed from a
  * barrier, and the time of a run is the slowest pair's (common.h).
- * CSV (common.h's format): case pingpong_cold / pingpong_hot, method same-socket / cross-socket / mixed
- * (from the cores the ranks run on), N = message size in bytes (also in max_bytes_per_rank),
+ * CSV (common.h's format): case pingpong_cold / pingpong_hot, method same-socket / cross-socket /
+ * inter-node / mixed (from the nodes and cores the ranks run on), N = message size in bytes (also in max_bytes_per_rank),
  * total_us = one-way time per message. */
 #define _GNU_SOURCE
 #include "../common.h"
@@ -60,12 +60,20 @@ int main(int argc, char **argv) {
 
     const int half = P / 2, left = rank < half, partner = left ? rank + half : rank - half;
 
-    /* same socket or not, for every pair */
+    /* same socket, other socket or other node, for every pair. The node comes first: socket numbers of
+     * two nodes say nothing about each other. */
+    char node[MPI_MAX_PROCESSOR_NAME] = "", pnode[MPI_MAX_PROCESSOR_NAME] = "";
+    int node_len;
+    MPI_Get_processor_name(node, &node_len);
+    MPI_Sendrecv(node, MPI_MAX_PROCESSOR_NAME, MPI_CHAR, partner, 2, pnode, MPI_MAX_PROCESSOR_NAME, MPI_CHAR, partner, 2,
+                 MPI_COMM_WORLD, MPI_STATUS_IGNORE);
     int sock = my_socket(), psock;
     MPI_Sendrecv(&sock, 1, MPI_INT, partner, 1, &psock, 1, MPI_INT, partner, 1, MPI_COMM_WORLD, MPI_STATUS_IGNORE);
-    int same = sock >= 0 && sock == psock, n_same;
-    MPI_Allreduce(&same, &n_same, 1, MPI_INT, MPI_SUM, MPI_COMM_WORLD);
-    const char *method = n_same == P ? "same-socket" : n_same == 0 ? "cross-socket" : "mixed";
+    int kind[3] = {0, 0, 0}, n_kind[3];   /* same socket, other socket, other node */
+    kind[strcmp(node, pnode) ? 2 : sock >= 0 && sock == psock ? 0 : 1] = 1;
+    MPI_Allreduce(kind, n_kind, 3, MPI_INT, MPI_SUM, MPI_COMM_WORLD);
+    const char *method = n_kind[0] == P ? "same-socket" : n_kind[1] == P ? "cross-socket"
+                       : n_kind[2] == P ? "inter-node" : "mixed";
     if (rank == 0) printf("# %d pairs, %s, %s cache, pool %zu MiB per rank\n", half, method, hot ? "hot" : "cold", pool_bytes >> 20);
 
     const size_t pool = hot ? max_bytes : (pool_bytes > max_bytes ? pool_bytes : max_bytes);

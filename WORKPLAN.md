@@ -7,7 +7,7 @@
 | Benchmark | **Every redistribution experiment uses [Source/](Source/)**: one binary, one timing code, one CSV format. The reusable `redist.h` API exposes transposes to the FFT pipeline (T9). The other benchmark codes in the repo are only sources to port from |
 | Branches | Work on top of `main`, and merge a branch as soon as its task is done, so that `main` always shows what exists |
 | Compiler | Intel oneAPI `icx` / `icpx` (`ifx` for Fortran), for our code **and** the libraries |
-| Toolchain | Nobody installs anything by hand. Everyone uses the scripts from T1/T4: `tools/install.sh` installs pinned versions, and `tools/env.sh` sets the environment and is sourced by every job script. Install into `/cluster/home/<login>/opt` (home has only 20 GiB), or into the team directory if T1 finds one |
+| Toolchain | Nobody installs anything by hand. Everyone uses the scripts from T1/T4: `tools/install.sh` installs pinned versions, and `tools/env.sh` sets the environment and is sourced by every job script. Install into `/scratch/users/<login>/opt` (home has only 20 GiB; on Euler: `/cluster/home/<login>/opt`), or into the team directory if T1 finds one |
 | Node type | **Always run on the GTX 1080 Ti nodes** (2 × Xeon E5-2630 v4, the CPU of all earlier results). Otherwise Slurm may pick RTX 5060 Ti nodes (Xeon E5-2680 v4) or RTX 2080 Ti nodes (Xeon Gold 6240), whose results are not comparable. Request `--gpus=4 --prefer=1080ti`, **not** `--gpus=1080ti:4`: naming the GPU model cuts the job from 16 to 8 CPUs, and `--exclude`/`--nodelist` are ignored. `--prefer` is only a wish, so `jobs/run_list.sbatch` checks the CPU and stops on any other node before measuring. We do not use the GPUs; they only get us the cores. Check that the `host` in the CSV is a 1080 Ti node |
 | Flags | One file `flags.mk`, included by every Makefile. Proposal: `-O3 -march=broadwell -fp-model=precise` (Xeon E5-2630 v4: AVX2, no AVX-512). The flags never change between experiments, and the report lists them exactly |
 | MPI flags | `--mca btl_vader_single_copy_mechanism none --bind-to core --report-bindings`, plus the mapping of the placement |
@@ -18,7 +18,7 @@
 | Sizes | P ∈ {1, 2, 4, 8, 16}; N ∈ {16, 32, 64, 128, 256, 512}; N = 1024 only for a few runs at P ≥ 8 |
 | Correctness | Every run checks its result before it is timed. A wrong run is never recorded |
 | Output | The CSV format of the new `common.h`. Each line records the build (compiler and flags), `host` and `job` |
-| Scope | 1 node, CPU only. No multi-node runs, no GPUs |
+| Scope | Student cluster: 1 node, CPU only, no GPUs. **Proposed, to be agreed by the team:** multi-node runs on Euler, a separate study with its own one-node reference, never compared in ms with the student cluster ([jobs/EULER.md](jobs/EULER.md)) |
 | Budget | P = 16 needs the `dphpc_4gpu` account (50 h). Each person runs their own experiments in their own account; check your hours with `courses` before your first sweep |
 | Results | Commit results to git after every sweep. Scratch is not backed up, and home is deleted when access to the cluster ends (the last Monday of the semester holidays) |
 

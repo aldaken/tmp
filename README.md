@@ -79,6 +79,9 @@ Pinning makes runs repeatable; *where* ranks go changes the speed: filling socke
 (`MAP_BY=scatter`) made block P=16 about 30% slower than `compact`. Other users' jobs can still share the
 machine and its memory bandwidth.
 
+#### Several nodes: Euler
+See [jobs/EULER.md](jobs/EULER.md).
+
 #### Running plan rows (`jobs/submit.sh`)
 `submit.sh` above runs one binary once. `jobs/submit.sh` runs whole rows of the plan: every P and N
 of a row, sorted into at most two jobs (one per account) so the job limit is not a problem.

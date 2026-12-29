@@ -8,14 +8,16 @@
 # Usage, from the repository root:
 #   tools/install.sh download     on the LOGIN node: download packages and sources (needs internet, little CPU)
 #   sbatch tools/install.sh       as a batch job: unpack, build the libraries, run the checks
+#     on Euler:  sbatch -A public --ntasks=4 --mem-per-cpu=4G tools/install.sh   (these override the #SBATCH lines)
 #   tools/install.sh check        run the checks again later (small MPI + MKL program, one per library)
 #   tools/install.sh all          everything in one go
 #
 # Where it installs:
-#   DPHPC_OPT=/some/folder tools/install.sh ...    default: /cluster/home/$USER/opt
+#   DPHPC_OPT=/some/folder tools/install.sh ...    default: opt/ in tools/site.sh's
+#   DPHPC_BASE (/scratch/users/$USER on the student cluster, /cluster/home/$USER on Euler)
 #   oneapi-<version>/ (about 2.3 GB on the cluster; download 0.8 GB), heffte-<v>/, 2decomp-fft-<v>/,
 #   costa-<v>/ (small), sources in src/, build logs in logs/.
-#   Not in home: home has only 20 GiB. tools/env.sh must use the same DPHPC_OPT.
+#   Not in the student cluster's home: it has only 20 GiB. tools/env.sh must use the same DPHPC_OPT.
 #
 # Every team member runs this script once, in their own account. The cluster has no team folder
 # (checked December 2026: nothing for DPHPC in /work/courses, /work/projects or /scratch, and no
@@ -26,7 +28,7 @@
 # SHA-256 checksum. The packages come from Intel's public APT repository and are unpacked with
 # dpkg-deb, so no root and no installer are needed. tools/pin_oneapi.py writes the lock file;
 # run it only to move the whole team to another oneAPI version.
-#   b
+#
 # The script can be run again at any time: a finished install is never touched again,
 # and a download that is already there (with the right checksum) is not repeated.
 #
@@ -34,6 +36,7 @@
 # CPU of the 1080 Ti nodes, on any node). Do not add a GPU model here: --gpus=1080ti:1 cuts the
 # dphpc account from 4 CPUs to 2 (checked with sbatch --test-only, December 2026; see jobs/submit.sh).
 #SBATCH --job-name=dphpc-install
+#SBATCH --account=dphpc
 #SBATCH --ntasks=1
 #SBATCH --time=00:30:00
 #SBATCH --output=install-%j.log
@@ -46,9 +49,11 @@ REPO=${SLURM_SUBMIT_DIR:-$(cd "$(dirname "$0")/.." && pwd)}
 # The pinned version (tools/versions.sh). The lock file says exactly which files belong to it.
 # shellcheck source=tools/versions.sh
 source "${REPO}/tools/versions.sh"
+# shellcheck source=tools/site.sh
+source "${REPO}/tools/site.sh"
 REPO_URL=https://apt.repos.intel.com/oneapi
 LOCK=${REPO}/tools/oneapi-${ONEAPI_VERSION}.lock
-OPT=${DPHPC_OPT:-/cluster/home/${USER}/opt}
+OPT=${DPHPC_OPT:-${DPHPC_BASE}/opt}
 ONEAPI=${OPT}/oneapi-${ONEAPI_VERSION}      # the version is in the folder name, so two versions never mix
 DOWNLOADS=${OPT}/downloads/oneapi-${ONEAPI_VERSION}
 SOURCES=${OPT}/src

@@ -15,6 +15,7 @@
 # ...but keep the measured results of the plan rows
 !Results/*.csv
 !Results/raw/*.csv
+!Results/euler/**/*.csv
 plots/
 **/plots/
 # figures made by Results/m_methods_comparison.py
@@ -90,3 +91,4 @@ fft/*.smod
 microbenchmarks/pingpong
 microbenchmarks/copy_bw
 *.smod
+!Report/figures/**/*.pdf

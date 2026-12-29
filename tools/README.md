@@ -11,7 +11,9 @@ Each team member installs it in their own account (2.3 GB in scratch). From the 
 
 ```bash
 tools/install.sh download    # login node: downloads and checks the pinned packages and sources
-sbatch tools/install.sh      # installs into /cluster/home/$USER/opt, builds the libraries, tests all
+sbatch tools/install.sh      # installs into /scratch/users/$USER/opt, builds the libraries, tests all
+# on Euler (installs into /cluster/home/$USER/opt):
+sbatch -A public --ntasks=4 --mem-per-cpu=4G tools/install.sh
 ```
 
 The log `install-<jobid>.log` must end with `check passed`.
@@ -46,7 +48,8 @@ Export these before `source tools/env.sh`:
 
 - `DPHPC_COMPILER=gcc`: gcc fallback (state it in the report).
 - `OMP_NUM_THREADS`, `MKL_NUM_THREADS`: default 1.
-- `DPHPC_OPT`: install folder, default `/cluster/home/$USER/opt`.
+- `DPHPC_OPT`: install folder, default `/scratch/users/$USER/opt` (student cluster) or
+  `/cluster/home/$USER/opt` (Euler), see `site.sh`.
 
 To change the oneAPI version, run `tools/pin_oneapi.py <version>` to write a new lock file, then update
 `tools/versions.sh`. This changes the version for the whole team at once.

@@ -1,0 +1,5 @@
+id,case,method,P,Nx,Ny,Nz,pr,pc,block_grid,rot_k,iters,stages,io_in_us,io_in2_us,fft1_us,tr1_us,fft2_us,tr2_us,fft3_us,io_out_us,io_out2_us,total_us,wave_err,p1_err_max,p1_err_l2,host,job
+T9,fft_slab_fwd,ours-alltoallw,8,64,64,64,1,8,,1,5,fft_xy;t_zy;fft_z,,,247.1,173.9,152.1,,,,,548.7,1.073e-10,-1.000e+00,-1.000e+00,eu-a2p-416,26348064
+T9,fft_slab_bwd,ours-alltoallw,8,64,64,64,1,8,,1,5,fft_z;t_yz;fft_xy,,,160.4,169.2,240.1,,,,,558.8,3.795e-10,-1.000e+00,-1.000e+00,eu-a2p-416,26348064
+T9,fft_pencil_fwd,ours-alltoallw,8,64,64,64,2,4,,1,5,fft_x;t_xy;fft_y;t_yz;fft_z,,,103.3,137.8,146.6,184.6,189.1,,,732.8,1.073e-10,-1.000e+00,-1.000e+00,eu-a2p-416,26348064
+T9,fft_pencil_bwd,ours-alltoallw,8,64,64,64,2,4,,1,5,fft_z;t_zy;fft_y;t_yx;fft_x,,,205.3,158.7,147.3,134.3,102.1,,,740.7,3.704e-10,-1.000e+00,-1.000e+00,eu-a2p-416,26348064

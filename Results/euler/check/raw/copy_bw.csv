@@ -1,0 +1,5 @@
+copy_bw,copy_cold,memcpy,128,8,0,0.000,0.000,0.000,509.545
+copy_bw,copy_cold,memcpy,128,8,1,0.000,0.000,0.000,390.933
+copy_bw,copy_cold,memcpy,128,8,2,0.000,0.000,0.000,364.794
+copy_bw,copy_cold,memcpy,128,8,3,0.000,0.000,0.000,330.271
+copy_bw,copy_cold,memcpy,128,8,4,0.000,0.000,0.000,329.057

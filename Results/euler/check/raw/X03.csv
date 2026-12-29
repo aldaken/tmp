@@ -1,0 +1,15 @@
+X03,slab_xpencil,alltoallw,64,8,0,0.211,1000.432,0.091,1000.552
+X03,slab_xpencil,alltoallw,64,8,1,0.160,818.289,0.090,818.479
+X03,slab_xpencil,alltoallw,64,8,2,0.191,686.822,0.100,687.032
+X03,slab_xpencil,alltoallw,64,8,3,0.120,504.940,0.191,505.100
+X03,slab_xpencil,alltoallw,64,8,4,0.501,484.371,0.140,484.932
+X03,slab_xpencil,alltoallw,64,8,0,0.071,184.627,0.091,184.758
+X03,slab_xpencil,alltoallw,64,8,1,0.071,161.773,0.110,161.893
+X03,slab_xpencil,alltoallw,64,8,2,0.120,157.385,0.100,157.545
+X03,slab_xpencil,alltoallw,64,8,3,0.100,156.143,0.110,156.323
+X03,slab_xpencil,alltoallw,64,8,4,0.090,157.376,0.141,157.496
+X03,slab_xpencil,alltoallw,64,16,0,0.301,228.720,0.141,228.890
+X03,slab_xpencil,alltoallw,64,16,1,0.210,228.189,0.150,228.339
+X03,slab_xpencil,alltoallw,64,16,2,0.251,229.752,0.090,229.902
+X03,slab_xpencil,alltoallw,64,16,3,0.431,244.490,0.150,244.640
+X03,slab_xpencil,alltoallw,64,16,4,0.220,217.820,0.150,218.000

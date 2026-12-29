@@ -1,0 +1,15 @@
+B11,block_zslab,alltoallw,64,8,0,0.221,785.016,0.301,785.196
+B11,block_zslab,alltoallw,64,8,1,0.260,882.399,0.090,882.580
+B11,block_zslab,alltoallw,64,8,2,0.191,628.903,0.090,629.053
+B11,block_zslab,alltoallw,64,8,3,0.271,497.256,0.130,497.426
+B11,block_zslab,alltoallw,64,8,4,0.221,494.550,0.140,494.831
+B11,block_zslab,alltoallw,64,8,0,0.060,208.932,0.090,209.032
+B11,block_zslab,alltoallw,64,8,1,0.100,178.085,0.110,178.255
+B11,block_zslab,alltoallw,64,8,2,0.071,175.730,0.130,175.851
+B11,block_zslab,alltoallw,64,8,3,0.051,173.817,0.100,173.957
+B11,block_zslab,alltoallw,64,8,4,0.051,192.642,0.089,192.762
+B11,block_zslab,alltoallw,64,16,0,0.290,164.009,0.111,164.289
+B11,block_zslab,alltoallw,64,16,1,0.241,163.698,0.110,163.878
+B11,block_zslab,alltoallw,64,16,2,0.410,169.389,0.220,169.539
+B11,block_zslab,alltoallw,64,16,3,0.231,165.220,0.120,165.371
+B11,block_zslab,alltoallw,64,16,4,0.331,156.434,0.120,156.594

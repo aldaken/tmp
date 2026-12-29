@@ -1,0 +1,15 @@
+P11,ypencil_zpencil,alltoallv,64,8,0,670.351,857.613,98.415,1490.904
+P11,ypencil_zpencil,alltoallv,64,8,1,228.350,362.852,78.788,605.068
+P11,ypencil_zpencil,alltoallv,64,8,2,216.588,245.362,84.690,508.676
+P11,ypencil_zpencil,alltoallv,64,8,3,244.079,284.735,76.573,511.732
+P11,ypencil_zpencil,alltoallv,64,8,4,216.126,219.583,100.219,519.287
+P11,ypencil_zpencil,alltoallv,64,8,0,77.876,196.288,53.641,292.348
+P11,ypencil_zpencil,alltoallv,64,8,1,65.914,155.412,68.168,267.403
+P11,ypencil_zpencil,alltoallv,64,8,2,63.660,158.217,53.129,242.195
+P11,ypencil_zpencil,alltoallv,64,8,3,56.166,151.534,48.862,225.094
+P11,ypencil_zpencil,alltoallv,64,8,4,54.923,157.085,46.397,225.293
+P11,ypencil_zpencil,alltoallv,64,16,0,58.550,710.944,43.472,773.885
+P11,ypencil_zpencil,alltoallv,64,16,1,246.844,683.706,28.523,931.622
+P11,ypencil_zpencil,alltoallv,64,16,2,73.779,712.787,33.663,749.616
+P11,ypencil_zpencil,alltoallv,64,16,3,59.302,687.680,52.289,720.792
+P11,ypencil_zpencil,alltoallv,64,16,4,74.820,886.602,52.329,957.150

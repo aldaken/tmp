@@ -1,0 +1,28 @@
+% Preview of Vatsal's sections only, to check them and their length. Not part of the report.
+%   cd Report && pdflatex vatsal_preview && bibtex vatsal_preview && pdflatex vatsal_preview && pdflatex vatsal_preview
+\documentclass[letterpaper]{article}
+\usepackage{spconf,amsmath,amssymb,graphicx}
+\usepackage{microtype}
+\newcounter{observation}
+\newcommand{\observation}[1]{\refstepcounter{observation}\par\smallskip\noindent
+  \textbf{Observation~\theobservation.} \emph{#1}}
+\newcounter{takeaway}
+\newcommand{\takeaway}[1]{\refstepcounter{takeaway}\par\smallskip\noindent
+  \fbox{\parbox{\dimexpr\columnwidth-2\fboxsep-2\fboxrule\relax}{\textbf{Key Takeaway~\thetakeaway.} #1}}\par\smallskip}
+\newcommand{\R}[0]{\mathbb{R}}
+\newcommand{\C}[0]{\mathbb{C}}
+\newcommand{\mypar}[1]{{\bf #1.}}
+\title{Preview: Vatsal's sections}
+\name{Vatsal Dixit}
+\address{}
+\begin{document}
+\maketitle
+\input{sections/vatsal_background}
+\section{Our method (Djordje's section, placeholder)}\label{sec:djordje-method}
+\section{Experimental Results (Leo's section, placeholder)}
+\input{sections/vatsal_fft}
+\input{sections/vatsal_end_to_end}
+\input{sections/vatsal_multinode}
+\bibliographystyle{IEEEbib}
+\bibliography{bibl_conf}
+\end{document}

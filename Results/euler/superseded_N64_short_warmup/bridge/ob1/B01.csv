@@ -1,0 +1,2 @@
+id,case,method,N,P,Nx,Ny,Nz,pr,pc,rot_k,build,from_grid,to_grid,placement,nodes,iters,groups,group_size,pack_us,exchange_us,unpack_us,total_us,std_us,total_ci_lo_us,total_ci_hi_us,exchange_ci_lo_us,exchange_ci_hi_us,max_bytes_per_rank,max_msgs_per_rank,correct,backend,host,job
+B01,block_xpencil,alltoallv,64,16,64,64,64,4,4,512,icx-2026.2.1 -O3 -march=broadwell -fp-model=precise,2x2x4,4x4,1node-halves,1,100,5,20,237.833,252.927,76.114,404.456,2.521,401.946,405.193,245.201,261.102,131072,1,yes,cpu,eu-a2p-427,26348430

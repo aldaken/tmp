@@ -1,0 +1,3 @@
+id,case,method,N,P,Nx,Ny,Nz,pr,pc,rot_k,build,from_grid,to_grid,placement,nodes,iters,groups,group_size,pack_us,exchange_us,unpack_us,total_us,std_us,total_ci_lo_us,total_ci_hi_us,exchange_ci_lo_us,exchange_ci_hi_us,max_bytes_per_rank,max_msgs_per_rank,correct,backend,host,job
+S01,slab_zy,alltoallv,64,16,64,64,64,1,16,512,icx-2026.2.1 -O3 -march=broadwell -fp-model=precise,1x16,1x16,1node-halves,1,100,5,20,188.473,483.371,71.464,715.466,102.237,706.183,721.172,480.210,492.753,245760,15,yes,cpu,eu-a2p-313,26348441
+S01,slab_zy,alltoallv,64,16,64,64,64,1,16,512,icx-2026.2.1 -O3 -march=broadwell -fp-model=precise,1x16,1x16,2node-halves,2,100,5,20,117.951,39894.422,52.203,40047.384,253.852,39853.161,40580.152,39708.247,40431.434,245760,15,yes,cpu,eu-a2p-313,26348441
