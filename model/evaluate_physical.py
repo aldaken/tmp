@@ -285,12 +285,21 @@ def ape(observed, predicted):
     return abs(predicted - observed) / max(abs(observed), 1e-9) * 100
 
 
-def summary(name, observed, predicted):
-    errors = sorted(ape(o, p) for o, p in zip(observed, predicted))
+def summary(name, observed, predicted, floor_us=0.0):
+    pairs = [(float(o), float(p)) for o, p in zip(observed, predicted)
+             if float(o) >= floor_us]
+    excluded = len(observed) - len(pairs)
+    errors = sorted(ape(o, p) for o, p in pairs)
+    absolute_errors = sorted(abs(p - o) for o, p in pairs)
     med = statistics.median(errors)
     p90 = errors[math.ceil(0.90 * len(errors)) - 1]
     p95 = errors[math.ceil(0.95 * len(errors)) - 1]
-    print(f"{name:28s} n={len(errors):4d} median={med:6.1f}% p90={p90:6.1f}% p95={p95:6.1f}% max={errors[-1]:7.1f}%")
+    abs_med = statistics.median(absolute_errors)
+    abs_p90 = absolute_errors[math.ceil(0.90 * len(absolute_errors)) - 1]
+    floor_text = f" floor={floor_us:g}us excl={excluded}" if floor_us else ""
+    print(f"{name:28s} n={len(errors):4d}{floor_text} "
+          f"median={med:6.1f}% p90={p90:6.1f}% p95={p95:6.1f}% "
+          f"abs_median={abs_med:8.1f}us abs_p90={abs_p90:8.1f}us")
 
 
 def fit_phase(rows, phase):
@@ -355,7 +364,8 @@ def cross_validation(rows, split):
     print("held-out split:", getattr(split, "__name__", "custom"))
     summary("total_us", total_observed, total_predicted)
     for phase in PHASES:
-        summary(phase, phase_observed[phase], phase_predicted[phase])
+        floor_us = 1.0 if phase in ("pack_us", "unpack_us") else 0.0
+        summary(phase, phase_observed[phase], phase_predicted[phase], floor_us)
     return total_observed, total_predicted, prediction_rows
 
 

@@ -184,6 +184,54 @@ leave-one-case-out exchange median APE = 7.7%
 leave-one-P-out exchange median APE = 14.4%
 ```
 
+= Honest empirical versus physical comparison
+
+The physical model should not be described as uniformly better. On the identical
+2,106 M1--M3 leave-$N$-out rows, a direct comparison is:
+
+#table(
+  columns: 4,
+  align: (left, center, center, center),
+  [*Quantity*], [*Empirical median / p90*], [*Physical median / p90*], [*Better*],
+  [Pack], [5.1% / 14.2%], [8.8% / 52.8%], [Empirical],
+  [Exchange], [14.6% / 48.5%], [9.0% / 29.6%], [Physical],
+  [Unpack], [13.6% / 35.9%], [15.2% / 37.4%], [Similar],
+  [Total], [10.4% / 31.1%], [7.4% / 24.5%], [Physical],
+)
+
+Pack and unpack percentages use a $1" µs"$ lower bound on observed phase time.
+Without this floor, denominator-scale noise makes p90 values appear as 100%
+for both physical phases. Rows below 1 µs are retained in absolute-error and
+total-time analysis, but excluded from relative phase APE. Absolute physical
+residuals are about 41.1 µs median and 12990.7 µs p90 for pack, and 63.9 µs
+median and 14117.4 µs p90 for unpack, for rows at or above the floor.
+
+The physical model is therefore strongest for exchange and weakest at the
+pack/unpack tails. This is a real limitation, not only a small-value percentage
+artifact. At $N=16$, physical pack/unpack relative error is large but absolute
+median residuals are only about 1.8/2.9 µs. At $N=512$, pack/unpack residuals
+can still be tens of thousands of microseconds. The absolute and relative views
+must both be reported.
+
+A hybrid result keeps the exact-geometry exchange fit and uses the empirical
+log model for pack and unpack. On leave-$N$-out M1--M3 data it gives:
+
+```
+total median/p90 = 6.4% / 21.6%
+pack median/p90  = 5.1% / 14.3% (1 µs floor)
+exchange median/p90 = 9.0% / 29.6%
+unpack median/p90 = 13.6% / 35.9% (1 µs floor)
+```
+
+The hybrid improves total and exchange fit and avoids the raw physical
+pack/unpack denominator tail. Absolute residuals should still be reported
+because relative APE does not describe timer-scale accuracy by itself.
+
+#figure(
+  image("fig10_empirical_vs_physical.png", width: 100%),
+  caption: [Empirical and physical phase errors on identical M1--M3 rows.],
+)
+
 = Why it improves the empirical model
 
 The physical model uses exact geometry instead of indirect features. It separates

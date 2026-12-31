@@ -30,7 +30,9 @@ phase_error = {}
 for phase in ("pack_us", "exchange_us", "unpack_us"):
     phase_error[phase] = [
         ape(r[f"observed_{phase}"], r[f"predicted_{phase}"])
-        for r in rows if float(r[f"observed_{phase}"]) > 0
+        for r in rows
+        if float(r[f"observed_{phase}"]) > 0
+        and (phase not in ("pack_us", "unpack_us") or float(r[f"observed_{phase}"]) >= 1.0)
     ]
 
 error_by_n = {}

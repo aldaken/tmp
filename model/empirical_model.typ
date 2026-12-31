@@ -131,6 +131,19 @@ The measured result is:
 - exchange median error: 14.7%,
 - unpack median error: 11.6%.
 
+On the identical 2,106 M1--M3 leave-$N$-out rows, the exact-geometry physical
+model has a better exchange fit (9.0%/29.6% versus 14.6%/48.5% median/p90)
+and a better total fit (7.4%/24.5% versus 10.4%/31.1%). With a $1" µs"$
+floor applied to pack/unpack relative errors, empirical pack/unpack are
+5.1%/14.2% and 13.6%/35.9%; physical pack/unpack are 8.8%/52.8% and
+15.2%/37.4%. The empirical model remains preferable for pack, while unpack
+is similar. Exchange is the clear physical-model advantage.
+
+#figure(
+  image("fig10_empirical_vs_physical.png", width: 100%),
+  caption: [Empirical and physical phase errors on identical M1--M3 rows.],
+)
+
 = Why the fit is useful
 
 The model is substantially better than the original four-feature log-log

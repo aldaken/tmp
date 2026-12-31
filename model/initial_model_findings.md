@@ -226,3 +226,33 @@ The candidate does not yet explain the FFT N=512 tail fully (FFT errors remain
 a worst-case regime), and it still uses only single-node data. It should be
 regarded as an improved empirical model for the tested Broadwell scope, not as
 a calibrated multiprocessor or multi-node physical model.
+
+## 8. Empirical versus exact-geometry physical model
+
+The exact-geometry physical model and empirical model must be compared on the
+same 2,106 M1-M3 rows. Leave-$N$-out results are:
+
+| quantity | empirical median/p90 | physical median/p90 | better |
+|---|---:|---:|---|
+| pack | 5.1% / 14.2% | 8.8% / 52.8% | empirical |
+| exchange | 14.6% / 48.5% | 9.0% / 29.6% | physical |
+| unpack | 13.6% / 35.9% | 15.2% / 37.4% | similar |
+| total | 10.4% / 31.1% | 7.4% / 24.5% | physical |
+
+Pack and unpack APE in this table uses an observed-time floor of 1 µs. This is
+an improved metric, not a change to the fitted model: observations below 1 µs
+are retained in absolute-error and total-time reporting but excluded from
+relative phase APE. Without the floor, denominator-scale noise makes physical
+pack/unpack p90 appear at 100%. The 1 µs floor reduces physical pack p90 to
+52.8% and unpack p90 to 37.4%, although the physical model still has a wider
+pack tail than the empirical model.
+
+Absolute residuals must remain visible. For physical pack/unpack rows at or
+above 1 µs, the absolute median residuals are 41.1 µs and 63.9 µs, respectively;
+the p90 absolute residuals are 12990.7 µs and 14117.4 µs. Thus the model is
+not being treated as perfect merely because relative-error tails have improved.
+
+With the 1 µs phase floor, the hybrid's pack and unpack leave-$N$ metrics are
+5.1%/14.3% and 13.6%/35.9% median/p90. Its exchange remains 9.0%/29.6%, and
+its total remains 6.4%/21.6%. Absolute residuals should still be reported
+because relative APE on low-us observations is not a timer-scale accuracy score.
