@@ -1,5 +1,13 @@
 # Initial model: fit quality and known limitations
 
+> **Correction (raw-data verified):** The FFT-large-N error in this document
+> includes FFT-stage totals, not only the redistribution transpose. T9, T10,
+> and T12 FFT stage CSVs separately report FFT and transpose stages. In T10,
+> `tr1_us` matches the summary `exchange_us`, while `total_us` is the full FFT
+> stage total. T12's stage file separately reports copy, FFT-before, transpose,
+> FFT-after, and full total. Any conclusion that calls the FFT $N=512$ failure
+> a transpose-bandwidth failure needs to be restated as a stage-aware result.
+
 This documents the baseline model in `evaluate.py` (log-log power-law regression
 of `pack_us` / `exchange_us` / `unpack_us` on `log(N)`, `log(P)`, their interaction,
 and `log(aspect ratio)`, fit per case/method group via leave-one-tensor-size-out
