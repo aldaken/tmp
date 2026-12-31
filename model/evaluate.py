@@ -34,6 +34,14 @@ def read_rows(results_dir):
                             float(row[key])
                     except (TypeError, ValueError):
                         continue
+                    # Microbenchmark rows (ping-pong, copy, serial FFT, ...) report
+                    # total_us but leave pack/exchange/unpack at zero: they measure
+                    # a single undivided operation, not a 3-phase redistribution.
+                    # This model predicts total as pack+exchange+unpack, so scoring
+                    # it against these rows is meaningless (always ~100% APE) and
+                    # excludes them from both fitting and held-out evaluation.
+                    if sum(float(row[p]) for p in PHASES) <= 0.0:
+                        continue
                     row["_source"] = os.path.basename(path)
                     rows.append(row)
         except (OSError, csv.Error):
@@ -42,13 +50,32 @@ def read_rows(results_dir):
 
 
 def features(row):
+    """Geometry-aware log-time features.
+
+    The hinge at 1 MiB bytes/rank is a fixed regime split, not a knot selected
+    by cross-validation.  It gives the fit separate small-message and streaming
+    behavior while keeping the model interpretable and avoiding dataset-fitted
+    threshold search.
+    """
     ranks = float(row["P"])
     log_n = math.log(max(1.0, float(row["N"])))
     log_p = math.log(max(1.0, ranks))
+    log_bytes = math.log(max(1.0, float(row.get("max_bytes_per_rank", 1) or 1)))
+    log_messages = math.log(max(1.0, float(row.get("max_msgs_per_rank", 1) or 1)))
     pr = max(1.0, float(row.get("pr", 1) or 1))
     pc = max(1.0, float(row.get("pc", 1) or 1))
     log_aspect = math.log(pr / pc)
-    return [1.0, log_n, log_p, log_n * log_p, log_aspect]
+    return [
+        1.0,
+        log_n,
+        log_p,
+        log_n * log_p,
+        log_aspect,
+        log_bytes,
+        log_messages,
+        log_bytes * log_p,
+        max(0.0, log_bytes - math.log(1024.0 * 1024.0)),
+    ]
 
 
 def solve(a, b):
